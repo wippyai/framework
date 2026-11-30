@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.56](https://github.com/wippyai/framework/compare/facade-v0.6.55...facade-v0.6.56) (2026-11-30)
+
+- Target Web Host 1.0.73. Web Host 1.0.73 no longer passes the session's tool approval data in the answer to a page's own WebSocket command, or to a Host-realm component's `ws.sendWithResponse`.
+- The vendored `loading.js`, `import-map-bootstrap.js` and their source maps are unchanged from Web Host 1.0.72.
+
 ## [0.6.55](https://github.com/wippyai/framework/compare/facade-v0.6.53...facade-v0.6.55) (2026-11-24)
 
 - Target Web Host 1.0.72.
