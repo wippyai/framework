@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.55](https://github.com/wippyai/framework/compare/facade-v0.6.53...facade-v0.6.55) (2026-11-30)
+
+
+### Features
+
+* **facade:** pass tool approval options to the Web Host ([#289](https://github.com/wippyai/framework/issues/289)) ([850a95a](https://github.com/wippyai/framework/commit/850a95a7c85949f1f825925de3e3ea0e2b85b73a))
+
 ## [0.6.55](https://github.com/wippyai/framework/compare/facade-v0.6.53...facade-v0.6.55) (2026-11-24)
 
 - Target Web Host 1.0.72.
