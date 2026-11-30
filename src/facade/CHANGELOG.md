@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.57](https://github.com/wippyai/framework/compare/facade-v0.6.53...facade-v0.6.57) (2026-11-30)
+
+
+### Features
+
+* **facade:** pass tool approval options to the Web Host ([#289](https://github.com/wippyai/framework/issues/289)) ([850a95a](https://github.com/wippyai/framework/commit/850a95a7c85949f1f825925de3e3ea0e2b85b73a))
+
+
+### Miscellaneous Chores
+
+* **facade:** target Web Host 1.0.73 ([#319](https://github.com/wippyai/framework/issues/319)) ([d263492](https://github.com/wippyai/framework/commit/d263492d1727f0926a7b568f69948dde9f2b7c8f))
+
 ## [0.6.56](https://github.com/wippyai/framework/compare/facade-v0.6.55...facade-v0.6.56) (2026-11-30)
 
 - Target Web Host 1.0.73. Web Host 1.0.73 no longer passes the session's tool approval data in the answer to a page's own WebSocket command, or to a Host-realm component's `ws.sendWithResponse`.
