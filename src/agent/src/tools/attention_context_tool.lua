@@ -5,6 +5,12 @@ local attention_context_tool = {}
 local REQUEST_TOPIC = "session_attention_context_request"
 local RESULT_TOPIC_PREFIX = "session_attention_context_result:"
 local RESULT_SCHEMA = "wippy.attention.session-control.v1"
+local FORCED_REASONS = {
+    disconnected = true,
+    config_off = true,
+    actions_off = true,
+    capture_off = true,
+}
 
 local function unavailable(message)
     return nil, "Attention context control unavailable: " .. message
@@ -35,7 +41,7 @@ function attention_context_tool.set(args)
         return nil, "expected_revision must be a non-negative integer"
     end
 
-    local all_context, context_err = ctx.all()
+    local all_context, context_err = (attention_context_tool._ctx or ctx).all()
     if context_err or type(all_context) ~= "table" then
         return unavailable("runtime context is not available")
     end
@@ -105,7 +111,14 @@ function attention_context_tool.set(args)
             and result.session_id == runtime.session_id then
             stop_listening(result_channel)
             if result.error then
-                return nil, "Attention context update rejected: " .. tostring(result.error)
+                local rejection = tostring(result.error)
+                if result.reason == "unavailable" then
+                    rejection = rejection .. ": unavailable"
+                    if type(result.forced_reason) == "string" and FORCED_REASONS[result.forced_reason] then
+                        rejection = rejection .. " (" .. result.forced_reason .. ")"
+                    end
+                end
+                return nil, "Attention context update rejected: " .. rejection
             end
             if type(result.attention_context) ~= "table" then
                 return nil, "Attention context update rejected: invalid Session response"
