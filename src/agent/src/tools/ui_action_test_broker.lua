@@ -12,6 +12,8 @@ type BrokerArgs = {
     inspection_text: string?,
     inspection_registry_id: string?,
     inspection_operation: string?,
+    result_status: string?,
+    result_reason: string?,
 }
 
 local function wait_for_request(timeout_duration)
@@ -123,6 +125,10 @@ function broker.run(args)
             } } }
         end
         result.targets = {}
+    end
+    if options.result_status then
+        result.status = options.result_status
+        result.reason = options.result_reason
     end
     local sent, send_err = process.send(sender_pid, request_data.reply_topic, result)
     if not sent then

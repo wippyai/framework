@@ -16,6 +16,12 @@ Add `wippy.agent.traits:attention` to an agent to let it read the current interf
 
 In the examples, `ref` means the complete returned object with `host_instance_id`, `node_id`, `mount_id` and `generation`. Never construct these values from labels, selectors or row positions. Semantic search accepts at least one of `role`, `name`, `text` and `resource_id`. CSS and semantic fields cannot be mixed. Search returns at most eight matches. Tree reads return at most 32 nodes and default to depth two. Semantic search retains the full traversal depth and work budget.
 
+## Approval
+
+All Attention tools remain private. `ui_action_confirm`, `ui_action_select` and `ui_action_capture_visual` use `approval: tool_asks_user` because they ask the user in their own UI. The chat shows no approval card for these tools. Reads, `attention_context_set`, `ui_action_highlight` and the internal `attention_read_receipt` have no approval mark.
+
+When tool approval is active, these marks require Session 0.8.0 or later. Session 0.7.x treats the marks as required approval and shows a card.
+
 ## Model results and history
 
 The tool authenticates the complete private Host reply before projecting it as `wippy.attention.model.v1`. Session stores that compact result in ordinary private function history. Later model generations therefore see the compact result again. This feature does not evict history or provide a full-result retrieval store.
