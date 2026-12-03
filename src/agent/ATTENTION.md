@@ -24,7 +24,7 @@ When tool approval is active, these marks require Session 0.8.0 or later. Sessio
 
 ## Model results and history
 
-The tool authenticates the complete private Host reply before projecting it as `wippy.attention.model.v1`. Session stores that compact result in ordinary private function history. Later model generations therefore see the compact result again. This feature does not evict history or provide a full-result retrieval store.
+The tool authenticates the complete private Host reply before projecting it as `wippy.attention.model.v1`. An authenticated reply with status `unavailable` is not projected: the tool returns the error `UI action unavailable: <reason>`. Session stores that compact result in ordinary private function history. Later model generations therefore see the compact result again. This feature does not evict history or provide a full-result retrieval store.
 
 Node rows follow `columns`. Each compact reference is `[canonical_node_id, mount_index]`. The one-based `mounts` dictionary follows `mount_columns`. Node, focus and selection path arrays contain one-based indices into `paths`. They retain every returned ancestry segment while sharing repeated segments. Indices have meaning only within that result. Selection text and event timestamps are preserved. Geometry is included when the operation requires it.
 
