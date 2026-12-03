@@ -143,6 +143,37 @@ local function define_tests()
         end)
     end)
     test.describe("UI action tool process delivery", function()
+        test.it("returns broker unavailability as an error with the forced-loss reason", function()
+            local tools = {
+                "ui_action_highlight", "ui_action_confirm", "ui_action_select",
+                "ui_action_capture_visual", "attention_get_focus",
+            }
+            for _, reason in ipairs({ "disconnected", "config_off", "actions_off", "capture_off" }) do
+                for _, name in ipairs(tools) do
+                    local inspection = name == "attention_get_focus"
+                    local broker_command, broker_pid = start_broker({
+                        inspect = inspection,
+                        inspection_registry_id = inspection and "wippy.agent.tools:" .. name or nil,
+                        result_status = "unavailable",
+                        result_reason = reason,
+                    })
+                    local runtime = {
+                        broker_pid = broker_pid, delivery_handle = "unavailable-delivery",
+                        session_id = "session-unavailable", host_instance_id = "host-unavailable",
+                    }
+                    local context = { call_id = "unavailable-" .. name .. "-" .. reason }
+                    context[inspection and "attention_inspection_runtime" or "ui_action_runtime"] = runtime
+                    local result, err = funcs.new():with_context(context):call("wippy.agent.tools:" .. name, {})
+                    test.is_nil(result)
+                    test.not_nil(err)
+                    test.contains(tostring(err), "UI action unavailable: " .. reason)
+                    local response, response_err = receive_with_timeout(broker_command:response(), "5s")
+                    test.is_nil(response_err)
+                    test.not_nil(response)
+                end
+            end
+        end)
+
         test.it("unwraps a message-listener payload and authenticates the broker sender", function()
             local broker_command, broker_pid = start_broker({ report_payload = true })
 
