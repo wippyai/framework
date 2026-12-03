@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.58](https://github.com/wippyai/framework/compare/facade-v0.6.53...facade-v0.6.58) (2026-12-03)
+
+
+### Features
+
+* **facade:** pass tool approval options to the Web Host ([#289](https://github.com/wippyai/framework/issues/289)) ([850a95a](https://github.com/wippyai/framework/commit/850a95a7c85949f1f825925de3e3ea0e2b85b73a))
+
+
+### Miscellaneous Chores
+
+* **facade:** target Web Host 1.0.73 ([#319](https://github.com/wippyai/framework/issues/319)) ([d263492](https://github.com/wippyai/framework/commit/d263492d1727f0926a7b568f69948dde9f2b7c8f))
+* **facade:** target Web Host 1.0.74 ([#321](https://github.com/wippyai/framework/issues/321)) ([06e4879](https://github.com/wippyai/framework/commit/06e48795c1fac2ba08ee9b212ac9c299a72a8797))
+
 ## [0.6.57](https://github.com/wippyai/framework/compare/facade-v0.6.56...facade-v0.6.57) (2026-12-01)
 
 - Target Web Host 1.0.74. Tool calls and decided tool approvals show as collapsed status rows. They open to details only with Session 0.8.0 or later; with an older Session they look as before. Thinking shows as plain text, and the Session form text areas use the dark input background.
