@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.57](https://github.com/wippyai/framework/compare/facade-v0.6.56...facade-v0.6.57) (2026-12-01)
+
+- Target Web Host 1.0.74. Tool calls and decided tool approvals show as collapsed status rows. They open to details only with Session 0.8.0 or later; with an older Session they look as before. Thinking shows as plain text, and the Session form text areas use the dark input background.
+- The vendored `import-map-bootstrap.js` and its source map are refreshed from the Web Host 1.0.74 build: an isolated (opaque-origin) page no longer tries to read its frame element, so WebKit logs no error for it.
+- The vendored `loading.js` and its source map are unchanged from Web Host 1.0.73.
+
 ## [0.6.56](https://github.com/wippyai/framework/compare/facade-v0.6.55...facade-v0.6.56) (2026-11-30)
 
 - Target Web Host 1.0.73. Web Host 1.0.73 no longer passes the session's tool approval data in the answer to a page's own WebSocket command, or to a Host-realm component's `ws.sendWithResponse`.
