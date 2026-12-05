@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and discussions
+    url: https://github.com/orgs/wippyai/discussions
+    about: Ask usage questions or discuss an idea before filing an issue.
+  - name: Discord
+    url: "[DISCORD INVITE, pending]"
+    about: Chat with maintainers and other Wippy users.
+  - name: Documentation
+    url: https://docs.wippy.ai
+    about: Guides and reference for Wippy and its modules.
+  - name: Report a vulnerability
+    url: https://github.com/wippyai/framework/security/advisories/new
+    about: Report security problems privately. Do not open a public issue.

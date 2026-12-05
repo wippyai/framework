@@ -1,0 +1,59 @@
+name: Agent task
+description: A scoped task that a contributor with a coding agent can finish without asking questions.
+title: "[Task]: "
+labels: ["needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write the task so that someone new to the repository, working with Claude Code, Codex or a similar agent, can finish it from this issue and [AGENTS.md](https://github.com/wippyai/framework/blob/master/AGENTS.md) alone.
+        Maintainers add the `agent-ready` label once the task is checked.
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Why this change is needed. Link related issues, PRs or discussions.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where to look
+      description: Modules, files, functions or entries to read first.
+      placeholder: |
+        src/relay/src/consts.lua, function consts.get_config
+        src/relay/test/consts_test.lua
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What to do
+      description: The change, step by step. Be specific about behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: The test or command that must pass, and what it should show.
+      placeholder: |
+        make -C src/relay/test lint test
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
+      description: Related changes that should not be part of this task.
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size estimate
+      options:
+        - "S: under 2 hours"
+        - "M: up to a day"
+        - "L: more than a day (consider splitting)"
+    validations:
+      required: true
