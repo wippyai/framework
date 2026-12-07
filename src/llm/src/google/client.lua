@@ -33,7 +33,7 @@ type StreamResult = {
 type StreamCallbacks = {
     on_content: ((text: string) -> nil)?,
     on_tool_call: ((part: any) -> nil)?,
-    on_thinking: ((text: string) -> nil)?,
+    on_thinking: ((text: string, kind: string?) -> nil)?,
     on_error: ((error_info: any) -> nil)?,
     on_done: ((result: StreamResult) -> nil)?,
 }
@@ -117,7 +117,7 @@ function client.process_stream(stream_response: StreamInput, callbacks: StreamCa
     callbacks = callbacks or {}
     local on_content = callbacks.on_content or function(_text: string) end
     local on_tool_call = callbacks.on_tool_call or function(_part: any) end
-    local on_thinking = callbacks.on_thinking or function(_text: string) end
+    local on_thinking = callbacks.on_thinking or function(_text: string, _kind: string?) end
     local on_error = callbacks.on_error or function(_error_info: any) end
     local on_done = callbacks.on_done or function(_result: StreamResult) end
 
@@ -171,7 +171,7 @@ function client.process_stream(stream_response: StreamInput, callbacks: StreamCa
                         local text = tostring(part.text)
                         if part.thought == true then
                             thoughts = thoughts .. text
-                            on_thinking(text)
+                            on_thinking(text, "summary")
                         else
                             full_content = full_content .. text
                             on_content(text)
@@ -285,8 +285,8 @@ local function handle_stream_response(response, http_options, method)
             end
         end,
 
-        on_thinking = function(text: string)
-            streamer:send_thinking(text)
+        on_thinking = function(text: string, kind: string?)
+            streamer:send_thinking(text, kind)
         end,
 
         on_error = function(error_info: any)

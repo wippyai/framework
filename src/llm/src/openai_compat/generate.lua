@@ -61,9 +61,9 @@ local function handle_streaming(stream_response, context, stream_config, err)
             end
         end,
 
-        on_reasoning = function(reasoning_chunk)
+        on_reasoning = function(reasoning_chunk, kind)
             if streamer.send_thinking then
-                streamer:send_thinking(reasoning_chunk)
+                streamer:send_thinking(reasoning_chunk, kind)
             end
         end,
 

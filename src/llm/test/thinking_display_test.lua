@@ -8,6 +8,9 @@ local compat = require("compat_mapper")
 local google = require("google_mapper")
 local google_client = require("google_client")
 local openai_client = require("openai_client")
+local claude_client = require("claude_client")
+local bedrock_client = require("bedrock_client")
+local compat_client = require("compat_client")
 local handlers = {
     claude = require("claude_generate"), bedrock = require("bedrock_generate"),
     openai = require("openai_generate"), openai_compat = require("compat_generate"),
@@ -35,6 +38,16 @@ local function fake_stream(chunks)
     return { read = function() index = index + 1; return chunks[index] end }
 end
 
+-- Converse eventstream frames use zero CRCs, as in the Bedrock client fixtures.
+local function bedrock_event(name, body)
+    local headers = ""
+    for _, pair in ipairs({ { ":event-type", name }, { ":content-type", "application/json" }, { ":message-type", "event" } }) do
+        headers = headers .. string.char(#pair[1]) .. pair[1] .. string.char(7) .. string.pack(">I2", #pair[2]) .. pair[2]
+    end
+    local payload = json.encode(body)
+    return string.pack(">I4I4I4", 16 + #headers + #payload, #headers, 0) .. headers .. payload .. string.pack(">I4", 0)
+end
+
 local function define_tests()
     describe("Thinking display contract", function()
         local saved_logger, warnings, saved_handlers, saved_google_http
@@ -59,6 +72,92 @@ local function define_tests()
                 handlers[name]._contract, handlers[name]._ctx = saved.contract, saved.ctx
             end
         end)
+
+        for _, provider in ipairs({ "claude", "bedrock" }) do
+            for _, mode in ipairs({ "unset", "summarized", "omitted", "updates" }) do
+                it("streams " .. provider .. " chunk kinds with " .. mode .. " display", function()
+                    local chunks, source = {}, {}
+                    mock("process.send", function(_, _, chunk)
+                        if chunk.type == "thinking" then chunks[#chunks + 1] = chunk end
+                        return true
+                    end)
+                    if provider == "claude" then
+                        source = {
+                            'event: content_block_start\ndata: {"index":0,"content_block":{"type":"thinking","thinking":""}}\n\n',
+                            'event: content_block_delta\ndata: {"index":0,"delta":{"type":"thinking_delta","thinking":""}}\n\n',
+                            'event: content_block_delta\ndata: {"index":0,"delta":{"type":"thinking_delta","thinking":"Checking. "}}\n\n',
+                            'event: content_block_delta\ndata: {"index":0,"delta":{"type":"signature_delta","signature":"signed"}}\n\n',
+                            'event: content_block_start\ndata: {"index":1,"content_block":{"type":"redacted_thinking","data":"opaque"}}\n\n',
+                            'event: content_block_delta\ndata: {"index":2,"delta":{"type":"text_delta","text":"Answer"}}\n\n',
+                            'event: message_stop\ndata: {}\n\n'
+                        }
+                    else
+                        for _, text in ipairs({ "", "Checking. " }) do
+                            source[#source + 1] = bedrock_event("contentBlockDelta", {
+                                contentBlockIndex = 0, delta = { reasoningContent = { text = text } }
+                            })
+                        end
+                        source[#source + 1] = bedrock_event("contentBlockDelta", {
+                            contentBlockIndex = 0, delta = { reasoningContent = { signature = "signed" } }
+                        })
+                        source[#source + 1] = bedrock_event("contentBlockDelta", {
+                            contentBlockIndex = 1, delta = { reasoningContent = { redactedContent = "b3BhcXVl" } }
+                        })
+                        source[#source + 1] = bedrock_event("contentBlockStop", { contentBlockIndex = 1 })
+                        source[#source + 1] = bedrock_event("contentBlockDelta", {
+                            contentBlockIndex = 2, delta = { text = "Answer" }
+                        })
+                        source[#source + 1] = bedrock_event("messageStop", { stopReason = "end_turn" })
+                    end
+                    local handler = handlers[provider]
+                    local function request() return { stream = fake_stream(source) } end
+                    handler._client = {
+                        ENDPOINTS = { MESSAGES = "messages" }, request = request, converse_stream = request,
+                        process_stream = claude_client.process_stream,
+                        process_converse_stream = bedrock_client.process_converse_stream
+                    }
+                    local response, err = handler.handler({ model = "fixture", messages = {{ role = "user", content = "Hi" }},
+                        accepts = { thinking = "adaptive" }, options = {
+                            thinking_effort = 50, thinking_display = mode ~= "unset" and mode or nil
+                        },
+                        stream = { reply_to = "fixture", topic = "fixture" } })
+                    test.is_nil(err)
+                    test.eq(response.result.content, "Answer")
+                    test.eq(#chunks, 2)
+                    test.eq(chunks[1].content, "")
+                    test.eq(chunks[1].kind, mode ~= "updates" and "summary" or nil)
+                    test.eq(chunks[2].content, "Checking. ")
+                    test.eq(chunks[2].kind, mode == "updates" and "progress" or "summary")
+                    test.eq(response.metadata.thinking_kind, mode == "updates" and "progress" or "summary")
+                    test.is_nil(chunks[2].signature)
+                    test.is_nil(chunks[2].state)
+                end)
+            end
+        end
+
+        for _, field in ipairs({ "reasoning", "reasoning_content" }) do
+            it("streams compatible " .. field .. " chunk kind as text", function()
+                local chunks = {}
+                mock("process.send", function(_, _, chunk)
+                    if chunk.type == "thinking" then chunks[#chunks + 1] = chunk end
+                    return true
+                end)
+                handlers.openai_compat._client = { ENDPOINTS = { CHAT = "chat" },
+                    process_stream = compat_client.process_stream,
+                    request = function() return { stream = fake_stream({
+                        'data: {"choices":[{"delta":{"' .. field .. '":"Checking. "}}]}\n\n',
+                        'data: {"choices":[{"delta":{"content":"Answer"},"finish_reason":"stop"}]}\n\n',
+                        'data: [DONE]\n\n'
+                    }) } end }
+                local response, err = handlers.openai_compat.handler({ model = "fixture",
+                    messages = {{ role = "user", content = "Hi" }}, stream = { reply_to = "fixture", topic = "fixture" } })
+                test.is_nil(err)
+                test.eq(response.result.content, "Answer")
+                test.eq(#chunks, 1)
+                test.eq(chunks[1].content, "Checking. ")
+                test.eq(chunks[1].kind, "text")
+            end)
+        end
 
         -- Request captures use the same recorded replies for every requested display.
         -- A display request alone must never create readable output.
@@ -272,6 +371,7 @@ local function define_tests()
             test.eq(response.metadata.thinking_kind, "summary")
             test.eq(chunks[1].type, "thinking")
             test.eq(chunks[1].content, "Checking. ")
+            test.eq(chunks[1].kind, "summary")
             test.is_nil(chunks[1].state)
         end)
 
@@ -280,10 +380,10 @@ local function define_tests()
                 local name = kind == "summary" and "reasoning_summary_text" or "reasoning_text"
                 local chunks = {}
                 local handler = handlers.openai
-                handler._output = { streamer = function() return {
-                    buffer_content = function() end, flush = function() end,
-                    send_thinking = function(_, text) chunks[#chunks + 1] = text end
-                } end }
+                mock("process.send", function(_, _, chunk)
+                    if chunk.type == "thinking" then chunks[#chunks + 1] = chunk end
+                    return true
+                end)
                 handler._client = { ENDPOINTS = { RESPONSES = "responses" },
                     process_stream = openai_client.process_stream,
                     request = function() return { stream = fake_stream({
@@ -296,7 +396,9 @@ local function define_tests()
                 test.eq(response.result.content, "Answer")
                 test.eq(response.metadata.thinking, "Checking. ")
                 test.eq(response.metadata.thinking_kind, kind)
-                test.eq(table.concat(chunks), "Checking. ")
+                test.eq(#chunks, 1)
+                test.eq(chunks[1].content, "Checking. ")
+                test.eq(chunks[1].kind, kind)
             end
         end)
 

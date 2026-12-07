@@ -443,7 +443,7 @@ function bedrock_client.process_converse_stream(stream_response, callbacks)
     callbacks = callbacks or {}
     local on_content = callbacks.on_content or function(_chunk: string) end
     local on_tool_call = callbacks.on_tool_call or function(_info: any, _arguments_text: string) end
-    local on_thinking = callbacks.on_thinking or function(_chunk: string) end
+    local on_thinking = callbacks.on_thinking or function(_chunk: string, _kind: string?) end
     local on_error = callbacks.on_error or function(_info: any) end
     local on_done = callbacks.on_done or function(_result: any) end
 
@@ -513,7 +513,7 @@ function bedrock_client.process_converse_stream(stream_response, callbacks)
                     thinking_blocks[index] = block
                     layout[index] = { kind = "thinking", block = block }
                     if rc.text then
-                        on_thinking(tostring(rc.text))
+                        on_thinking(tostring(rc.text), "summary")
                         block.thinking = block.thinking .. rc.text
                     end
                     if rc.signature then

@@ -15,6 +15,7 @@ type ErrorInfo = {
 type OutputChunk = {
     type: string,
     content: string?,
+    kind: string?,
     error: ErrorInfo?,
     name: string?,
     arguments: string?,
@@ -45,7 +46,7 @@ type Streamer = {
     buffer_size: number,
     sent_any: boolean,
     send_content: (self: Streamer, text: string) -> boolean,
-    send_thinking: (self: Streamer, text: string) -> boolean,
+    send_thinking: (self: Streamer, text: string, kind: string?) -> boolean,
     send_tool_call: (self: Streamer, name: string, arguments: string, id: string?) -> boolean,
     send_error: (self: Streamer, type: string, message: string, code: any?) -> boolean,
     send_done: (self: Streamer, meta: DoneMeta?) -> boolean,
@@ -321,10 +322,11 @@ function output.content(text: string): OutputChunk
 end
 
 -- Format a thinking response
-function output.thinking(content: string): OutputChunk
+function output.thinking(content: string, kind: string?): OutputChunk
     return {
         type = output.TYPE.THINKING,
-        content = content
+        content = content,
+        kind = (kind == "summary" or kind == "text" or kind == "progress") and kind or nil
     }
 end
 
@@ -425,8 +427,8 @@ function output.streamer(pid: string?, topic: string?, buffer_size: number?): (S
     end
 
     -- Send thinking chunk
-    streamer.send_thinking = function(self: Streamer, text: string): boolean
-        return deliver(self, output.thinking(text))
+    streamer.send_thinking = function(self: Streamer, text: string, kind: string?): boolean
+        return deliver(self, output.thinking(text, kind))
     end
 
     -- Send tool call chunk

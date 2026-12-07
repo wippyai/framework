@@ -287,7 +287,7 @@ function openai_client.process_stream(stream_response, callbacks)
 
     local function emit_reasoning(text: string)
         reasoning_chunks[#reasoning_chunks + 1] = text
-        on_reasoning(text)
+        on_reasoning(text, "text")
     end
 
     local leftover = ""

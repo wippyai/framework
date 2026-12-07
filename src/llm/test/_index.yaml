@@ -18,6 +18,9 @@ entries:
       google_mapper: wippy.llm.google:mapper
       google_client: wippy.llm.google:client
       openai_client: wippy.llm.openai:client
+      claude_client: wippy.llm.claude:client
+      bedrock_client: wippy.llm.bedrock:client
+      compat_client: wippy.llm.openai_compat:client
       claude_generate: wippy.llm.claude:generate
       bedrock_generate: wippy.llm.bedrock:generate
       openai_generate: wippy.llm.openai:generate

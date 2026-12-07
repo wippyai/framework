@@ -202,6 +202,27 @@ local function define_tests()
             local msg = assert(sent_messages[1])
             test.eq(msg.payload.type, output.TYPE.THINKING)
             test.eq(msg.payload.content, "Analyzing...")
+            test.is_nil(msg.payload.kind)
+            local fields = 0
+            for _ in pairs(msg.payload) do fields = fields + 1 end
+            test.eq(fields, 2)
+        end)
+
+        it("sends only readable thinking kinds via streamer", function()
+            local chunks = {}
+            mock("process.send", function(_, _, chunk)
+                chunks[#chunks + 1] = chunk
+                return true
+            end)
+            local streamer = assert(output.streamer("test-pid"))
+            for _, kind in ipairs({ "summary", "text", "progress", "withheld", "none", "unknown" }) do
+                streamer:send_thinking("Analyzing...", kind)
+                local chunk = chunks[#chunks]
+                test.eq(chunk.type, "thinking")
+                test.eq(chunk.content, "Analyzing...")
+                test.eq(chunk.kind, (kind == "summary" or kind == "text" or kind == "progress") and kind or nil)
+            end
+            test.eq(#chunks, 6)
         end)
 
         it("should send tool call chunks via streamer", function()

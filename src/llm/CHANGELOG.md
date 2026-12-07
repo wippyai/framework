@@ -4,6 +4,7 @@
 
 ### Features
 
+* Add optional thinking chunk kinds from provider streams for live thinking labels.
 * Add optional `thinking_display` mappings and normalized thinking kinds for Claude, Bedrock, OpenAI Responses, Gemini, and OpenAI-compatible providers.
 
 ### Bug Fixes

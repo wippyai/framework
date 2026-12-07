@@ -392,7 +392,7 @@ function claude_client.process_stream(stream_response, callbacks)
                     on_content(text_chunk)
                 elseif delta.type == "thinking_delta" then
                     local thinking_chunk = delta.thinking or ""
-                    on_thinking(thinking_chunk)
+                    on_thinking(thinking_chunk, "summary")
 
                     if thinking_blocks[index] then
                         thinking_blocks[index].thinking = thinking_blocks[index].thinking .. thinking_chunk

@@ -59,7 +59,7 @@ local function handle_streaming(stream_response, context, stream_config, err)
             table.insert(reasoning_chunks, reasoning_chunk)
             if kind == "text" then reasoning_kind = "text" end
             if streamer.send_thinking then
-                streamer:send_thinking(reasoning_chunk)
+                streamer:send_thinking(reasoning_chunk, kind)
             end
         end,
 

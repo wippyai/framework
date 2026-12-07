@@ -38,8 +38,11 @@ local function handle_streaming(stream_response, context, stream_config, err)
             full_content = full_content .. chunk
         end,
 
-        on_thinking = function(chunk)
-            streamer:send_thinking(chunk)
+        on_thinking = function(chunk, kind)
+            if context.thinking_display == "updates" then
+                kind = chunk ~= "" and "progress" or nil
+            end
+            streamer:send_thinking(chunk, kind)
         end,
 
         on_tool_call = function(tool_info, arguments_text: string)
