@@ -81,7 +81,7 @@ local function define_tests()
 
         describe("Declared thinking", function()
             it("rejects thinking modes it cannot honor", function()
-                for _, thinking in ipairs({ "adaptive", "budget", "always" }) do
+                for _, thinking in ipairs({ "budget", "always" }) do
                     local options, err = mapper.map_options({}, { thinking = thinking })
                     test.is_nil(options)
                     test.contains(err, "Google")
@@ -90,6 +90,9 @@ local function define_tests()
                 local options, err = mapper.map_options({ temperature = 0.4 }, { thinking = "none" })
                 test.is_nil(err)
                 test.eq(options.temperature, 0.4)
+                local adaptive, adaptive_err = mapper.map_options({ thinking_display = "summarized" }, { thinking = "adaptive" })
+                test.is_nil(adaptive_err)
+                test.is_true(adaptive.thinkingConfig.includeThoughts)
             end)
 
             it("rejects a declared structured_output mode it cannot honor", function()
@@ -1912,7 +1915,8 @@ local function define_tests()
 
                 tests.is_true(contract_response.success)
                 tests.not_nil(contract_response.metadata)
-                tests.is_nil(next(contract_response.metadata))
+                tests.eq(contract_response.metadata.thinking, "")
+                tests.eq(contract_response.metadata.thinking_kind, "none")
             end)
 
             it("should handle missing usage metadata", function()

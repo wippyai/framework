@@ -77,7 +77,8 @@ local function handle_streaming(stream_response, context, stream_config, err)
         context.name_to_id_map,
         final_usage,
         finish_reason,
-        stream_result.metadata
+        stream_result.metadata,
+        context.thinking_display
     )
 end
 
@@ -176,6 +177,8 @@ function generate_handler.handler(contract_args)
     if bind_err then
         return nil, err:kind(output.ERROR_TYPE.INVALID_REQUEST):message(bind_err):build()
     end
+    local fields = converse_payload.additionalModelRequestFields
+    context.thinking_display = fields and fields.thinking and fields.thinking.display
 
     if streaming then
         local stream_response, stream_err = generate_handler._client.converse_stream(
@@ -203,7 +206,7 @@ function generate_handler.handler(contract_args)
         return nil, err:from(request_err):build()
     end
 
-    local result = generate_handler._mapper.format_success_response(response, context.name_to_id_map)
+    local result = generate_handler._mapper.format_success_response(response, context.name_to_id_map, context.thinking_display)
     route.attach_adjusted(result, adjusted)
     return result
 end

@@ -122,6 +122,7 @@ function client.process_stream(stream_response: StreamInput, callbacks: StreamCa
     local on_done = callbacks.on_done or function(_result: StreamResult) end
 
     local full_content = ""
+    local thoughts = ""
     local tool_calls: {any} = {}
     local finish_reason: string? = nil
     local usage: any = nil
@@ -169,6 +170,7 @@ function client.process_stream(stream_response: StreamInput, callbacks: StreamCa
                     elseif part.text then
                         local text = tostring(part.text)
                         if part.thought == true then
+                            thoughts = thoughts .. text
                             on_thinking(text)
                         else
                             full_content = full_content .. text
@@ -232,6 +234,8 @@ function client.process_stream(stream_response: StreamInput, callbacks: StreamCa
         end
     end
 
+    metadata.thinking = thoughts
+    metadata.thinking_kind = thoughts ~= "" and "summary" or "none"
     local result: StreamResult = {
         content = full_content,
         tool_calls = tool_calls,
@@ -315,6 +319,9 @@ local function handle_stream_response(response, http_options, method)
 
     -- Reconstruct Google-like response
     local parts = {}
+    if response_metadata.thinking and response_metadata.thinking ~= "" then
+        table.insert(parts, { text = response_metadata.thinking, thought = true })
+    end
     if full_content ~= "" then
         table.insert(parts, { text = full_content })
     end

@@ -255,7 +255,8 @@ function structured_output_handler.handler(contract_args)
             result = { data = data },
             tokens = structured_output_handler._mapper.map_tokens(response.usage),
             finish_reason = "stop",
-            metadata = response.metadata or {}
+            metadata = structured_output_handler._mapper.format_success_response(response, contract_args.model, {},
+                native_payload.thinking and native_payload.thinking.display).metadata
         }
         route.attach_adjusted(result, adjusted)
         return result
@@ -361,7 +362,8 @@ function structured_output_handler.handler(contract_args)
         },
         tokens = structured_output_handler._mapper.map_tokens(response.usage),
         finish_reason = "stop",
-        metadata = response.metadata or {}
+        metadata = structured_output_handler._mapper.format_success_response(response, contract_args.model, {},
+            claude_payload.thinking and claude_payload.thinking.display).metadata
     }
     route.attach_adjusted(result, adjusted)
     return result

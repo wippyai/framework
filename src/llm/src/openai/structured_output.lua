@@ -236,7 +236,7 @@ function structured_output_handler.handler(contract_args)
         if item.type == "function_call" then has_tool_calls = true; break end
     end
 
-    local meta = response.metadata or {}
+    local meta = structured_output_handler._mapper.map_success_response(response).metadata
     if response.id then meta.response_id = response.id end
 
     return {

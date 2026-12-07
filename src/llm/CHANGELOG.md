@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+* Add optional `thinking_display` mappings and normalized thinking kinds for Claude, Bedrock, OpenAI Responses, Gemini, and OpenAI-compatible providers.
+
+### Bug Fixes
+
+* Keep Gemini thought summaries out of answers and retain them in stream and non-stream thinking metadata.
+
 ## [0.5.30](https://github.com/wippyai/framework/compare/llm-v0.5.29...llm-v0.5.30) (2026-11-26)
 
 

@@ -1,4 +1,5 @@
 local thinking = require("thinking")
+local thinking_display = require("thinking_display")
 local output = require("output")
 local prompt = require("prompt")
 local json = require("json")
@@ -857,6 +858,10 @@ function mapper.map_options(contract_options, accepts): (table, table, string?)
         claude_options.max_tokens = max_tokens
     end
 
+    local display = thinking_display.resolve(contract_options.thinking_display, "claude")
+    if display and thinking.is_bindable(claude_options.thinking) then
+        claude_options.thinking.display = display
+    end
     return claude_options, adjusted
 end
 
@@ -879,15 +884,18 @@ end
 -- `stale_blocks` (from map_messages): unbound, the API would reject them.
 function mapper.bind_thinking(payload, stale_blocks): {string}?
     if not thinking.is_bindable(payload.thinking) then
+        if type(payload.thinking) == "table" then payload.thinking.display = nil end
         thinking.remove_blocks(payload.messages, stale_blocks)
     end
     if replays_thinking(payload.messages) then
         thinking.bind_replayed_blocks(payload.thinking)
     end
-    if not thinking.is_bound(payload.thinking) then
-        return nil
+    local betas = {}
+    if thinking.is_bound(payload.thinking) then table.insert(betas, thinking.BINDING_BETA) end
+    if thinking.is_bindable(payload.thinking) and payload.thinking.display == "updates" then
+        table.insert(betas, thinking_display.UPDATES_BETA)
     end
-    return { thinking.BINDING_BETA }
+    return #betas > 0 and betas or nil
 end
 
 function mapper.extract_response_content(claude_response)
@@ -947,7 +955,7 @@ function mapper.map_tool_calls(claude_tool_calls, name_to_id_map)
     return contract_tool_calls
 end
 
-function mapper.format_success_response(claude_response, model, name_to_id_map)
+function mapper.format_success_response(claude_response, model, name_to_id_map, display)
     local resp = claude_response :: any
     local extracted = mapper.extract_response_content(resp)
     local tokens = mapper.map_tokens(resp.usage)
@@ -971,13 +979,14 @@ function mapper.format_success_response(claude_response, model, name_to_id_map)
     }
 
     result.metadata.thinking = thinking_content
+    result.metadata.thinking_kind = thinking_display.blocks_kind(extracted.thinking_blocks, display)
     result.metadata.thinking_blocks = extracted.thinking_blocks
     result.metadata.content_positions = extracted.content_positions
 
     return result
 end
 
-function mapper.format_streaming_response(client_result, name_to_id_map, usage, finish_reason, response_metadata)
+function mapper.format_streaming_response(client_result, name_to_id_map, usage, finish_reason, response_metadata, display)
     local thinking_blocks = client_result.thinking or {}
     local thinking_content = extract_thinking_content_from_blocks(thinking_blocks :: any)
     local mapped_tool_calls = mapper.map_tool_calls(client_result.tool_calls or {}, name_to_id_map or {})
@@ -1001,6 +1010,7 @@ function mapper.format_streaming_response(client_result, name_to_id_map, usage, 
     }
 
     result.metadata.thinking = thinking_content
+    result.metadata.thinking_kind = thinking_display.blocks_kind(thinking_blocks, display)
     result.metadata.thinking_blocks = thinking_blocks
     result.metadata.content_positions = client_result.content_positions
 

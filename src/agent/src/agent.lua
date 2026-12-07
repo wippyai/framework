@@ -26,6 +26,7 @@ type CompiledAgentSpec = {
     max_tokens: number?,
     temperature: number?,
     thinking_effort: number?,
+    thinking_display: string?,
     prompt: string,
     prompt_parts: {table}?,
     traits: {string}?,
@@ -54,6 +55,7 @@ type AgentRunner = {
     max_tokens: number,
     temperature: number?,
     thinking_effort: number?,
+    thinking_display: string?,
     tools: {[string]: UnifiedTool},
     memory: {string},
     memory_contract: table?,
@@ -675,6 +677,8 @@ function agent.new(compiled_spec: any): (any, string?)
         -- asked for is not ours to invent.
         temperature = compiled_spec.temperature,
         thinking_effort = effective_thinking_effort(compiled_spec),
+        thinking_display = type((compiled_spec.agent_options or {}).thinking_display) == "string"
+            and compiled_spec.agent_options.thinking_display or compiled_spec.thinking_display,
         tools = compiled_spec.tools or {},
         memory = compiled_spec.memory or {},
         memory_contract = compiled_spec.memory_contract,
@@ -741,6 +745,9 @@ function agent:step(prompt_builder: any, runtime_options: any): (table?, string?
 
     if self.thinking_effort ~= nil then
         options.thinking_effort = self.thinking_effort
+    end
+    if self.thinking_display ~= nil then
+        options.thinking_display = self.thinking_display
     end
 
     if runtime_options.tool_call ~= nil then

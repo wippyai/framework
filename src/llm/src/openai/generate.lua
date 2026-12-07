@@ -25,6 +25,8 @@ local function handle_streaming(stream_response, context, stream_config, err)
     end
 
     local full_content = ""
+    local reasoning_chunks = {}
+    local reasoning_kind = "summary"
     local tool_calls = {}
     local deferred: any = nil
 
@@ -53,7 +55,9 @@ local function handle_streaming(stream_response, context, stream_config, err)
             end
         end,
 
-        on_reasoning = function(reasoning_chunk)
+        on_reasoning = function(reasoning_chunk, kind)
+            table.insert(reasoning_chunks, reasoning_chunk)
+            if kind == "text" then reasoning_kind = "text" end
             if streamer.send_thinking then
                 streamer:send_thinking(reasoning_chunk)
             end
@@ -81,12 +85,11 @@ local function handle_streaming(stream_response, context, stream_config, err)
         meta.response_id = stream_result.response_id
     end
 
-    if stream_result and stream_result.response and stream_result.response.output then
-        local thinking_text =
-            generate_handler._mapper.collect_reasoning_text(stream_result.response.output)
-        if thinking_text and thinking_text ~= "" then
-            meta.thinking = thinking_text
-        end
+    generate_handler._mapper.map_thinking(meta,
+        stream_result and stream_result.response and stream_result.response.output)
+    if meta.thinking == "" and #reasoning_chunks > 0 then
+        meta.thinking = table.concat(reasoning_chunks)
+        if meta.thinking ~= "" then meta.thinking_kind = reasoning_kind end
     end
 
     local has_tool_calls = #tool_calls > 0

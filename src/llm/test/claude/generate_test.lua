@@ -1960,7 +1960,7 @@ local function define_tests()
                     claude_client._http_client = saved.http
                 end)
 
-                local function send(configured_betas)
+                local function send(configured_betas, display)
                     local sent = {}
                     claude_client._ctx = {
                         all = function()
@@ -1992,7 +1992,7 @@ local function define_tests()
                         model = "claude-opus-5-5",
                         messages = history_with_thinking({ SIGNED_THINKING }),
                         accepts = { thinking = "adaptive" },
-                        options = { thinking_effort = 50 }
+                        options = { thinking_effort = 50, thinking_display = display }
                     })
                     return sent, response
                 end
@@ -2004,6 +2004,15 @@ local function define_tests()
                     test.eq(sent.body.thinking.block_binding.prefix_mismatch_behavior, "drop_block")
                     test.eq(response.metadata.request_id, "req_bound")
                     test.eq(response.metadata.input_transformations[1].reason, "prefix_binding_mismatch")
+                end)
+
+                it("merges the updates beta with configured and binding betas once", function()
+                    local beta = "thinking-display-updates-2026-08-18"
+                    local sent = send({ "prompt-caching-2024-07-31", beta }, "updates")
+                    test.eq(sent.body.thinking.display, "updates")
+                    test.eq(sent.headers["anthropic-beta"], "prompt-caching-2024-07-31," .. beta .. "," .. BINDING_BETA)
+                    local added = send({ "prompt-caching-2024-07-31" }, "updates")
+                    test.eq(added.headers["anthropic-beta"], "prompt-caching-2024-07-31," .. BINDING_BETA .. "," .. beta)
                 end)
 
                 it("sends the binding beta once when it is already configured", function()

@@ -225,7 +225,7 @@ function structured_output_handler.handler(contract_args)
         },
         tokens = structured_output_handler._mapper.map_tokens(response.usage),
         finish_reason = structured_output_handler._mapper.map_finish_reason(first_choice.finish_reason),
-        metadata = response.metadata or {}
+        metadata = structured_output_handler._mapper.map_success_response(response).metadata
     }
 end
 

@@ -2,6 +2,28 @@ version: "1.0"
 namespace: app
 
 entries:
+  - name: thinking_display_test
+    kind: function.lua
+    meta: {type: test, group: LLM / Drivers}
+    source: file://thinking_display_test.lua
+    method: run_tests
+    modules: [json]
+    imports:
+      test: wippy.test:test
+      thinking_display: wippy.llm.util:thinking_display
+      claude_mapper: wippy.llm.claude:mapper
+      bedrock_mapper: wippy.llm.bedrock:mapper
+      openai_mapper: wippy.llm.openai:mapper
+      compat_mapper: wippy.llm.openai_compat:mapper
+      google_mapper: wippy.llm.google:mapper
+      google_client: wippy.llm.google:client
+      openai_client: wippy.llm.openai:client
+      claude_generate: wippy.llm.claude:generate
+      bedrock_generate: wippy.llm.bedrock:generate
+      openai_generate: wippy.llm.openai:generate
+      compat_generate: wippy.llm.openai_compat:generate
+      google_generate: wippy.llm.google:generate
+
   - name: provider_error_redaction_test
     kind: function.lua
     meta: {type: test, group: LLM / Drivers}

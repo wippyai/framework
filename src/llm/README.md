@@ -24,6 +24,27 @@ The LLM module provides a single, consistent way to work with Large Language Mod
 
 It supports text generation, tool calling, structured output, embeddings, and streaming. Models can be referenced by name or by class (like "fast" or "reasoning"), and the system automatically picks the best available option. Usage tracking and cost calculation are automatic.
 
+## Thinking display
+
+Set `thinking_display` in call options or model route options to `summarized`,
+`omitted`, or `updates`. Leave it unset to keep the provider default.
+
+Claude and Bedrock Claude send `thinking.display` only with enabled or adaptive
+thinking. `updates` also adds the provider's required beta, keeping existing
+beta names. OpenAI Responses requests `reasoning.summary = "auto"` for
+`summarized`, and omits the summary field for `omitted`. Gemini uses
+`generationConfig.thinkingConfig.includeThoughts` with `true` or `false`.
+OpenAI and Gemini map `updates` to `summarized` with one warning. Generic
+OpenAI-compatible endpoints ignore any display value with one warning.
+Unknown values are ignored with one warning.
+
+Responses include `metadata.thinking` and `metadata.thinking_kind`. The kind is
+`summary`, `text`, `progress`, `withheld`, or `none`, based on captured output.
+An empty string alone does not mean the provider withheld reasoning. Readable
+text takes precedence over opaque blocks. Signed blocks and replay metadata
+remain unchanged. Gemini thought parts never enter the answer. Thinking stream
+chunks retain `{type = "thinking", content = "..."}` without Session markers.
+
 ## Providers
 
 - **OpenAI** - GPT-4o, GPT-4o-mini, O1 reasoning models, embeddings

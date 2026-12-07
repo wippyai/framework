@@ -78,7 +78,8 @@ local function handle_streaming(stream_response, context, stream_config, err)
         context.name_to_id_map,
         final_usage,
         finish_reason,
-        stream_result.metadata
+        stream_result.metadata,
+        context.thinking_display
     )
 end
 
@@ -185,6 +186,7 @@ function generate_handler.handler(contract_args)
 
     -- The binding depends on the thinking object as sent, so it is the last change to the payload.
     request_options.beta_features = generate_handler._mapper.bind_thinking(claude_payload, mapped_messages.stale_thinking)
+    context.thinking_display = claude_payload.thinking and claude_payload.thinking.display
 
     local response, request_err = generate_handler._client.request(
         generate_handler._client.ENDPOINTS.MESSAGES,
@@ -204,7 +206,7 @@ function generate_handler.handler(contract_args)
     if stream_config then
         result, result_err = handle_streaming(response, context, stream_config, err)
     else
-        result = generate_handler._mapper.format_success_response(response, contract_args.model, context.name_to_id_map)
+        result = generate_handler._mapper.format_success_response(response, contract_args.model, context.name_to_id_map, context.thinking_display)
     end
 
     route.attach_adjusted(result, adjusted)

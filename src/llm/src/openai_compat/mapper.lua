@@ -1,4 +1,5 @@
 local json = require("json")
+local thinking_display = require("thinking_display")
 local output = require("output")
 local route = require("route")
 local prompt = require("prompt")
@@ -86,7 +87,7 @@ function openai_mapper.extract_reasoning_text(reasoning_details)
     if not reasoning_details then return "" end
     local chunks = {}
     for _, detail in ipairs(reasoning_details) do
-        local text = type(detail) == "table" and detail.text
+        local text = type(detail) == "table" and (detail.text or detail.summary)
         if type(text) == "string" then
             chunks[#chunks + 1] = text
         end
@@ -106,13 +107,22 @@ function openai_mapper.reasoning_text(source: any): string?
 end
 
 -- Keep the selected text and retain the provider detail entries for callers.
-function openai_mapper.map_thinking(metadata: table, reasoning_details: any, reasoning_text: string?)
-    if reasoning_details then
-        metadata.thinking = reasoning_text or openai_mapper.extract_reasoning_text(reasoning_details)
-        metadata.reasoning_details = reasoning_details
-    elseif reasoning_text then
-        metadata.thinking = reasoning_text
+function openai_mapper.map_thinking(metadata: table, reasoning_details: any, reasoning_text: string?, has_plain_text: boolean?)
+    if has_plain_text == nil then has_plain_text = reasoning_text ~= nil and reasoning_text ~= "" end
+    local kind, withheld = has_plain_text and "text" or nil, false
+    for _, detail in ipairs(reasoning_details or {}) do
+        if type(detail) == "table" then
+            if detail.type == "reasoning.encrypted" and detail.data ~= nil then withheld = true end
+            if type(detail.text) == "string" and detail.text ~= "" then kind = "text" end
+            if type(detail.summary) == "string" and detail.summary ~= "" then kind = kind or "summary" end
+        end
     end
+    local text = reasoning_text or ""
+    if reasoning_details then
+        text = reasoning_text or openai_mapper.extract_reasoning_text(reasoning_details)
+        metadata.reasoning_details = reasoning_details
+    end
+    thinking_display.capture(metadata, text, kind, withheld)
 end
 
 -- Convert universal image format to OpenAI format
@@ -544,6 +554,7 @@ function openai_mapper.map_options(contract_options, accepts): (table, string?)
 
     local openai_options = {}
     local is_reasoning_request = route.fact(accepts, "thinking", openai_mapper.CAPABILITY) == "adaptive"
+    thinking_display.resolve(contract_options.thinking_display, "openai_compat")
 
     if contract_options.max_tokens then
         if is_reasoning_request then
@@ -676,13 +687,14 @@ function openai_mapper.map_success_response(openai_response, context)
 
     local reasoning_details = choice.message.reasoning_details or openai_response.reasoning_details
     local reasoning_text = openai_mapper.reasoning_text(choice.message)
+    local has_plain_text = reasoning_text ~= nil
     if reasoning_details then
         local detail_text = openai_mapper.extract_reasoning_text(reasoning_details)
         if detail_text ~= "" or reasoning_text == nil then
             reasoning_text = detail_text
         end
     end
-    openai_mapper.map_thinking(response.metadata, reasoning_details, reasoning_text)
+    openai_mapper.map_thinking(response.metadata, reasoning_details, reasoning_text, has_plain_text)
 
     local mapped_tool_calls = {}
     if choice.message.tool_calls and #choice.message.tool_calls > 0 then

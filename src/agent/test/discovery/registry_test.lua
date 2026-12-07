@@ -17,6 +17,7 @@ local function define_tests()
                     prompt = "You are a helpful assistant that provides concise, accurate answers.",
                     max_tokens = 4096,
                     temperature = 0.7,
+                    thinking_display = "updates",
                     traits = { "Conversational" },
                     tools = { "wippy.tools:calculator" },
                     memory = { "wippy.memory:conversation_history", "file://memory/general_knowledge.txt" },
@@ -130,6 +131,7 @@ local function define_tests()
             test.eq(spec.model, "claude-3-7-sonnet")
             test.eq(spec.max_tokens, 4096)
             test.eq(spec.temperature, 0.7)
+            test.eq(spec.thinking_display, "updates")
 
             -- Raw arrays without processing
             test.eq(#spec.traits, 1)

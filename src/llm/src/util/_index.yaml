@@ -40,6 +40,12 @@ entries:
     kind: library.lua
     source: file://route.lua
 
+  - name: thinking_display
+    kind: library.lua
+    source: file://thinking_display.lua
+    modules:
+      - logger
+
   # wippy.llm.util:fallback
   - name: fallback
     kind: library.lua

@@ -223,7 +223,9 @@ function structured_output_handler.handler(contract_args)
         },
         tokens = structured_output_handler._mapper.map_tokens(response.usage),
         finish_reason = "stop",
-        metadata = response.metadata or {}
+        metadata = structured_output_handler._mapper.format_success_response(response, {},
+            converse_payload.additionalModelRequestFields and converse_payload.additionalModelRequestFields.thinking
+                and converse_payload.additionalModelRequestFields.thinking.display).metadata
     }
     result.metadata.guardrail_trace = structured_output_handler._mapper.guardrail_trace(response)
     route.attach_adjusted(result, adjusted)
