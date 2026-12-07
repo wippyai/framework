@@ -8,6 +8,14 @@
 * An Attention read or UI action that the Session ends as unavailable (for example after the browser disconnects or the app turns Attention off) now returns the tool error `UI action unavailable: <reason>` instead of a result.
 * Label per-step recalled memory as background rather than a user message or new request. It supports the current user task without replacing it. After installing the release containing this fix, users can remove their local memory-label override; the companion Session fix preserves the task across mid-turn checkpoints. This change is not included in Agent 0.5.4.
 
+## [0.5.17](https://github.com/wippyai/framework/compare/agent-v0.5.16...agent-v0.5.17) (2026-12-07)
+
+
+### Bug Fixes
+
+* **agent:** an Attention read or UI action that the Session ends as unavailable returns the error "UI action unavailable: &lt;reason&gt;" instead of a result ([7679e21](https://github.com/wippyai/framework/commit/7679e213a00273411638a07e619dd32c2c990388))
+* **agent:** mark private Attention confirm, select and visual capture tools with approval: tool_asks_user; with tool approval active this requires Session 0.8.0 or later ([7679e21](https://github.com/wippyai/framework/commit/7679e213a00273411638a07e619dd32c2c990388))
+
 ## [0.5.16](https://github.com/wippyai/framework/compare/agent-v0.5.15...agent-v0.5.16) (2026-11-26)
 
 
