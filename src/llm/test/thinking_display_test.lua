@@ -159,6 +159,30 @@ local function define_tests()
             end)
         end
 
+        it("streams compatible reasoning_details summary as summary and stores the same kind", function()
+            local chunks = {}
+            mock("process.send", function(_, _, chunk)
+                if chunk.type == "thinking" then chunks[#chunks + 1] = chunk end
+                return true
+            end)
+            handlers.openai_compat._client = { ENDPOINTS = { CHAT = "chat" },
+                process_stream = compat_client.process_stream,
+                request = function() return { stream = fake_stream({
+                    'data: {"choices":[{"delta":{"reasoning":"Checking. ","reasoning_details":[{"type":"reasoning.summary","summary":"Checking. "}]}}]}\n\n',
+                    'data: {"choices":[{"delta":{"content":"Answer"},"finish_reason":"stop"}]}\n\n',
+                    'data: [DONE]\n\n'
+                }) } end }
+            local response, err = handlers.openai_compat.handler({ model = "fixture",
+                messages = {{ role = "user", content = "Hi" }}, stream = { reply_to = "fixture", topic = "fixture" } })
+            test.is_nil(err)
+            test.eq(response.result.content, "Answer")
+            test.eq(#chunks, 1)
+            test.eq(chunks[1].content, "Checking. ")
+            test.eq(chunks[1].kind, "summary")
+            test.eq(response.metadata.thinking, "Checking. ")
+            test.eq(response.metadata.thinking_kind, "summary")
+        end)
+
         -- Request captures use the same recorded replies for every requested display.
         -- A display request alone must never create readable output.
         for _, provider in ipairs({ "claude", "bedrock", "openai", "openai_compat", "google" }) do

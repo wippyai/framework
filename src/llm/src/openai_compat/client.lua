@@ -285,9 +285,12 @@ function openai_client.process_stream(stream_response, callbacks)
     local on_error = callbacks.on_error or function(...) end
     local on_done = callbacks.on_done or function(...) end
 
-    local function emit_reasoning(text: string)
+    -- Plain reasoning text, as opposed to provider summaries, decides the stored kind.
+    local reasoning_plain = false
+    local function emit_reasoning(text: string, kind: string)
         reasoning_chunks[#reasoning_chunks + 1] = text
-        on_reasoning(text, "text")
+        if kind == "text" then reasoning_plain = true end
+        on_reasoning(text, kind)
     end
 
     local leftover = ""
@@ -383,6 +386,7 @@ function openai_client.process_stream(stream_response, callbacks)
                 end
                 if #reasoning_chunks > 0 then
                     result.reasoning = table.concat(reasoning_chunks)
+                    result.reasoning_plain = reasoning_plain
                 end
 
                 on_done(result)
@@ -416,15 +420,19 @@ function openai_client.process_stream(stream_response, callbacks)
                     for _, detail in ipairs(details) do
                         reasoning_accumulator[#reasoning_accumulator + 1] = detail
                         local text = type(detail) == "table" and detail.text
+                        local summary = type(detail) == "table" and detail.summary
                         if type(text) == "string" and text ~= "" then
                             has_detail_text = true
-                            emit_reasoning(text)
+                            emit_reasoning(text, "text")
+                        elseif type(summary) == "string" and summary ~= "" then
+                            has_detail_text = true
+                            emit_reasoning(summary, "summary")
                         end
                     end
                 end
                 if not has_detail_text then
                     local text = openai_mapper.reasoning_text(choice.delta)
-                    if text then emit_reasoning(text) end
+                    if text then emit_reasoning(text, "text") end
                 end
 
                 -- Handle tool call deltas
@@ -548,6 +556,7 @@ function openai_client.process_stream(stream_response, callbacks)
     end
     if #reasoning_chunks > 0 then
         result.reasoning = table.concat(reasoning_chunks)
+        result.reasoning_plain = reasoning_plain
     end
 
     on_done(result)
