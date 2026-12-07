@@ -153,6 +153,9 @@ local function execute(mode, args, inspection_name)
             and result.in_reply_to_action_id ~= ""
             and VALID_STATUSES[result.status] == true then
             stop_listening(result_channel)
+            if result.status == "unavailable" then
+                return unavailable(tostring(result.reason))
+            end
             if inspection_name then
                 return require("attention_read").project(result, inspection_name)
             end

@@ -339,6 +339,39 @@ entries:
       attention_guard: wippy.agent.traits:attention_guard
     method: run_tests
 
+  # app:tools_attention_context_test
+  - name: tools_attention_context_test
+    kind: function.lua
+    meta:
+      name: Attention Context Refusal Test
+      type: test
+      group: Agent Framework
+    source: file://tools/attention_context_test.lua
+    modules: [ctx, time, hash]
+    imports:
+      test: wippy.test:test
+      attention_context_tool: wippy.agent.tools:attention_context_set
+    method: run_tests
+
+  # app:tools_attention_approval_test
+  - name: tools_attention_approval_test
+    kind: function.lua
+    meta:
+      name: Attention Approval Test
+      type: test
+      comment: Every Attention tool keeps its private flag and expected approval value
+      group: Agent Framework
+      tags:
+        - tools
+        - attention
+        - tests
+    source: file://tools/attention_approval_test.lua
+    modules:
+      - registry
+    imports:
+      test: wippy.test:test
+    method: run_tests
+
   # app:tools_input_schema_root_test
   - name: tools_input_schema_root_test
     kind: function.lua
