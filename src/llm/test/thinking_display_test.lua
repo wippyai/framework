@@ -367,7 +367,7 @@ local function define_tests()
             test.eq(metadata.thinking_kind, "none")
             local mixed = compat_reply()
             mixed.choices[1].message.reasoning_details = {{ type = "reasoning.summary", summary = "Summary" }}
-            test.eq(compat.map_success_response(mixed, {}).metadata.thinking_kind, "text")
+            test.eq(compat.map_success_response(mixed, {}).metadata.thinking_kind, "summary")
         end)
 
         it("filters Google thought parts from the non-stream answer", function()

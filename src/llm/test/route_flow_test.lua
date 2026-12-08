@@ -346,6 +346,7 @@ local function define_tests()
                 end,
                 check = function(payload)
                     test.eq(payload.generationConfig.thinkingConfig.thinkingBudget, 0)
+                    test.is_nil(payload.generationConfig.thinkingConfig.includeThoughts)
                     test.eq(payload.generationConfig.temperature, 0.3)
                 end
             },
@@ -371,7 +372,8 @@ local function define_tests()
 
                 it("merges route options.request into the " .. driver.name .. " " .. method .. " wire body after mapping", function()
                     local sent = setup(driver.request)
-                    local _, err = call(method, { model = "route-model" })
+                    local _, err = call(method, { model = "route-model",
+                        thinking_display = driver.name == "google" and "summarized" or nil })
                     test.is_nil(err)
                     driver.check(sent.payload :: table, method)
                 end)

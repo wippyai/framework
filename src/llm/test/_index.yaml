@@ -2,6 +2,22 @@ version: "1.0"
 namespace: app
 
 entries:
+  - name: thinking_display_regression_test
+    kind: function.lua
+    meta: {type: test, group: LLM / Drivers}
+    source: file://thinking_display_regression_test.lua
+    method: run_tests
+    modules: [json]
+    imports:
+      test: wippy.test:test
+      google_mapper: wippy.llm.google:mapper
+      openai_mapper: wippy.llm.openai:mapper
+      bedrock_mapper: wippy.llm.bedrock:mapper
+      compat_mapper: wippy.llm.openai_compat:mapper
+      compat_client: wippy.llm.openai_compat:client
+      compat_generate: wippy.llm.openai_compat:generate
+      compat_structured: wippy.llm.openai_compat:structured_output
+
   - name: thinking_display_test
     kind: function.lua
     meta: {type: test, group: LLM / Drivers}

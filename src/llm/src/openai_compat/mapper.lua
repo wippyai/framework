@@ -692,6 +692,7 @@ function openai_mapper.map_success_response(openai_response, context)
         local detail_text = openai_mapper.extract_reasoning_text(reasoning_details)
         if detail_text ~= "" or reasoning_text == nil then
             reasoning_text = detail_text
+            has_plain_text = false
         end
     end
     openai_mapper.map_thinking(response.metadata, reasoning_details, reasoning_text, has_plain_text)

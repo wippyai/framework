@@ -10,7 +10,7 @@ local mapper = {}
 
 mapper.CAPABILITY = {
     name = "Google",
-    defaults = { thinking = "adaptive" },
+    defaults = { thinking = "none" },
     supported = {
         thinking = { adaptive = true, none = true },
         structured_output = { native = true },

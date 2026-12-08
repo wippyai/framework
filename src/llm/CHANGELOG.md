@@ -5,11 +5,15 @@
 ### Features
 
 * Add optional thinking chunk kinds from provider streams for live thinking labels.
-* Add optional `thinking_display` mappings and normalized thinking kinds for Claude, Bedrock, OpenAI Responses, Gemini, and OpenAI-compatible providers.
+* Add optional `thinking_display` mappings for Claude, Bedrock, OpenAI Responses, and Gemini. Generic OpenAI-compatible providers ignore the option with one WARN.
+* Normalize captured thinking kinds across providers. Successful responses always set `metadata.thinking` and `metadata.thinking_kind`, using `""` and `"none"` when no thinking is captured.
+* Support OpenAI `response.reasoning_text.delta` streaming alongside summary deltas.
 
 ### Bug Fixes
 
 * Keep Gemini thought summaries out of answers and retain them in stream and non-stream thinking metadata.
+* Keep Google's default thinking capability as `none`. Send `includeThoughts` only for routes with a declared thinking capability.
+* Keep OpenAI-compatible structured output with unsolicited tool calls from raising a Lua error, and label selected detail summaries as `summary` in both response paths.
 
 ## [0.5.30](https://github.com/wippyai/framework/compare/llm-v0.5.29...llm-v0.5.30) (2026-11-26)
 
