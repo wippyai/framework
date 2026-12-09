@@ -16,6 +16,7 @@ type ComponentInfo = {
     url: string?,
     props: any?,
     events: any?,
+    css: any?,
 }
 
 local components = {}
@@ -49,6 +50,9 @@ local function extract_component_info(entry)
         url = meta.url or meta.public_url,
         props = meta.props,
         events = meta.events,
+        -- Raw `meta.css` (CSS parts and custom properties). Validated and merged
+        -- with the bundle's wippy.css by bundled_meta.project_css_block.
+        css = meta.css,
     }
 end
 

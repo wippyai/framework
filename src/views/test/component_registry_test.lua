@@ -169,6 +169,37 @@ local function define_tests()
             teardown()
         end)
 
+        test.it("get copies meta.css raw and leaves it nil when the entry has no block", function()
+            local css_id = NS .. "test_comp_css"
+            local snap = registry.snapshot()
+            local changes = snap:changes()
+            changes:create({
+                id = css_id,
+                kind = "registry.entry",
+                meta = {
+                    type = "view.component",
+                    name = "css-comp",
+                    tag_name = "test-css",
+                    url = "https://cdn.example.com/css/",
+                    css = { parts = { frame = "The frame." }, properties = { ["--test-css-gap"] = "Gap." } },
+                },
+            })
+            changes:apply()
+
+            local with_css, err = component_registry.get(css_id)
+            test.is_nil(err)
+            test.eq(with_css.css.parts.frame, "The frame.")
+            test.eq(with_css.css.properties["--test-css-gap"], "Gap.")
+
+            local without_css, err2 = component_registry.get(NS .. "test_comp_widget")
+            test.is_nil(err2)
+            test.is_nil(without_css.css)
+
+            local cleanup = registry.snapshot():changes()
+            cleanup:delete(css_id)
+            cleanup:apply()
+        end)
+
         test.it("find_all returns only view.component entries", function()
             local components, err = component_registry.find_all()
             test.is_nil(err)

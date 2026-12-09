@@ -426,6 +426,130 @@ function M.project_page_response(bundled_meta, page, base_url)
     return response
 end
 
+-- The limits of a `css` block (wippy.css in package.json, meta.css in the
+-- registry entry). They match the reference implementation in the Web Host
+-- (css-block.ts).
+local CSS_MAX_PARTS = 32
+local CSS_MAX_PROPERTIES = 32
+local CSS_MAX_PART_NAME_LENGTH = 40
+
+-- True for a table that is an object (or empty), not a JSON array.
+local function is_plain_object(value: any): boolean
+    return type(value) == "table" and value[1] == nil
+end
+
+-- The length of a name in UTF-16 code units, the unit the Web Host counts.
+local function name_length(name: string): number
+    local ok, length = pcall(function(): number
+        local total = 0
+        for _, code in utf8.codes(name) do
+            total = total + (code > 0xFFFF and 2 or 1)
+        end
+        return total
+    end)
+    return ok and length or #name
+end
+
+-- Check a `css` block against the shape and the limits. Returns the reason
+-- the block is not valid, or nil when it is valid.
+local function validate_css_block(block: any): string?
+    if not is_plain_object(block) then
+        return "must be an object with `parts` and/or `properties`"
+    end
+
+    for _, field in ipairs({ "parts", "properties" }) do
+        local entries = block[field]
+        if entries ~= nil then
+            if not is_plain_object(entries) then
+                return string.format("`%s` must be an object that maps a name to a purpose string", field)
+            end
+            local names = {}
+            for name in pairs(entries) do
+                table.insert(names, tostring(name))
+            end
+            -- Sorted, so that the same block always gives the same reason.
+            table.sort(names)
+            local max = field == "parts" and CSS_MAX_PARTS or CSS_MAX_PROPERTIES
+            if #names > max then
+                return string.format("`%s` has %d entries; the limit is %d", field, #names, max)
+            end
+            for _, name in ipairs(names) do
+                if type(entries[name]) ~= "string" then
+                    return string.format("`%s.%s` must be a string (use an empty string for no purpose)", field, name)
+                end
+                if field == "parts" then
+                    if name_length(name) > CSS_MAX_PART_NAME_LENGTH then
+                        return string.format("part name \"%s\" is longer than %d characters", name, CSS_MAX_PART_NAME_LENGTH)
+                    end
+                    -- `part` is a space-separated token list, so a name is one non-empty token.
+                    if name == "" or name:find("%s") then
+                        return string.format("part name \"%s\" must be one token with no whitespace", name)
+                    end
+                elseif name:sub(1, 2) ~= "--" or #name < 3 or name:find("%s") then
+                    return string.format("property name \"%s\" must start with \"--\" and must not contain whitespace", name)
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- Log a dropped `css` block once per component, source and reason. The
+-- component still loads; a failed log call never changes the response.
+local function log_dropped_css_once(component: string, source: string, reason: string)
+    pcall(function()
+        if not claim_once("css:" .. component .. ":" .. source .. ":" .. reason) then
+            return
+        end
+        require("logger"):named("wippy.views"):warn(string.format(
+            "Component \"%s\": the `css` block from the %s is ignored. Reason: %s. "
+            .. "The component still loads, but it declares no CSS parts or properties from that source.",
+            component, source, reason
+        ), { component = component, source = source, reason = reason })
+    end)
+end
+
+-- A `css` block from one source: itself when valid, nil when absent, and nil
+-- with a log warning when invalid.
+local function valid_css_or_nil(block: any, component: string, source: string): any
+    if block == nil then
+        return nil
+    end
+    local reason = validate_css_block(block)
+    if reason then
+        log_dropped_css_once(component, source, reason)
+        return nil
+    end
+    return { parts = block.parts, properties = block.properties }
+end
+
+-- Project the `css` block of a component descriptor. Each source is checked
+-- as a whole, and an invalid source is dropped with a warning. Of the valid
+-- sources the registry (`meta.css`) wins over the bundle (`wippy.css`) field
+-- by field: a `parts` or `properties` field in the registry replaces the same
+-- field of the bundle, and a field the registry omits falls through to the
+-- bundle. Returns nil when no valid source declares a block.
+local function project_css_block(component: string, bundle_css: any, registry_css: any): any
+    local bundle = valid_css_or_nil(bundle_css, component, "bundle (package.json wippy.css)")
+    local registry = valid_css_or_nil(registry_css, component, "registry entry (meta.css)")
+    if not bundle and not registry then
+        return nil
+    end
+
+    local block = {}
+    for _, field in ipairs({ "parts", "properties" }) do
+        local value = (registry and registry[field])
+        if value == nil and bundle then
+            value = bundle[field]
+        end
+        block[field] = value
+    end
+    return block
+end
+
+M.validate_css_block = validate_css_block
+M.project_css_block = project_css_block
+
 -- Project a parsed bundled wippy-meta.json + registry component entry into
 -- the camelCase wippy-component-1.0 ESM descriptor served by /components/list
 -- and /components/by-tag/{tag}. The FE consumes this shape DIRECTLY (no
@@ -450,6 +574,11 @@ end
 --                            operator's served layout.)
 --   - `wippy.props`        → YAML `meta.props` → bundled `wippy.props`
 --   - `wippy.events`       → YAML `meta.events` → bundled `wippy.events`
+--   - `wippy.css`          → YAML `meta.css` → bundled `wippy.css`, field by field
+--                            (`parts` and `properties` each come from YAML when
+--                            YAML sets them, else from the bundle). A block
+--                            that breaks the shape or the limits is dropped
+--                            with a log warning; see `project_css_block`.
 --   - `wippy.autoRegister` → always registry `meta.auto_register` (deployment
 --                            policy; the bundle's `wippy.autoRegister` is ignored).
 function M.project_component_response(bundled_meta, component, base_url)
@@ -473,6 +602,8 @@ function M.project_component_response(bundled_meta, component, base_url)
             type = w.type or "widget",
             props = component.props or w.props,
             events = component.events or w.events,
+            css = project_css_block(
+                tostring(component.tag_name or w.tagName or component.id), w.css, component.css),
             autoRegister = component.auto_register == true,
         },
     }

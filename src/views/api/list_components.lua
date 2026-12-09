@@ -3,7 +3,7 @@ local component_registry = require("component_registry")
 local bundled_meta = require("bundled_meta")
 
 -- GET /components/list — list every registered view.component the actor can
--- see. Each entry's `props` / `events` come from the consumer's bundled
+-- see. Each entry's `props` / `events` / `css` come from the consumer's bundled
 -- wippy-meta.json (emitted by @wippy-fe/vite-plugin's wippyComponentPlugin)
 -- when present, falling back to the YAML registry entry's fields otherwise.
 -- Registry data supplies the routing / identity fields (id, name, tag_name,
@@ -23,6 +23,7 @@ type ComponentResponse = {
         type: string,
         props: any?,
         events: any?,
+        css: any?,
         autoRegister: boolean,
     },
 }
@@ -54,7 +55,7 @@ local function handler()
             if not filter_auto_register or component.auto_register then
                 -- Same projection that /components/by-tag uses: YAML-first per
                 -- field, bundled wippy-meta.json (when present) as fallback.
-                -- Drives title/description/tag_name/entry_point/props/events.
+                -- Drives title/description/tag_name/entry_point/props/events/css.
                 -- A failed fetch is already logged as an error by bundled_meta.
                 local meta, meta_err = bundled_meta.fetch_for_component(component)
                 if meta_err then
