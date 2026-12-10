@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.19](https://github.com/wippyai/framework/compare/agent-v0.5.18...agent-v0.5.19) (2026-12-10)
+
+
+### Bug Fixes
+
+* **agent:** require wippy/llm 0.5.31 ([#331](https://github.com/wippyai/framework/issues/331)) ([cb48c5f](https://github.com/wippyai/framework/commit/cb48c5f4db7665c38e88f03b2018b315beffbca9))
+
 ## [0.5.18](https://github.com/wippyai/framework/compare/agent-v0.5.17...agent-v0.5.18) (2026-12-10)
 
 
