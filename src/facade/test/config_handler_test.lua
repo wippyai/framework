@@ -444,6 +444,36 @@ local function define_tests()
                 test.not_nil((string.find(read_source('/index.jet'), "tanstack: cfg.tanstack", 1, true)))
                 test.not_nil((string.find(read_source('/public/index.html'), "tanstack: cfg.tanstack", 1, true)))
             end)
+
+            test.it("stops both facade shells with the cause when the Host import map fails to load", function()
+                for _, path in ipairs({ '/index.jet', '/public/index.html' }) do
+                    local shell = read_source(path)
+                    local status_at = string.find(shell, "if (!mapRes.ok) throw new Error('Server returned ' + mapRes.status);", 1, true)
+                    local error_at = string.find(shell, "showError('Failed to load import map', 'Could not load ' + importMapUrl", 1, true)
+                    local stop_at = error_at and string.find(shell, "throw mapErr;", error_at, true)
+                    local register_at = string.find(shell, "window.WippyImportMapBootstrap.register(undefined, hostImportMap", 1, true)
+                    test.not_nil(status_at)
+                    test.not_nil(error_at)
+                    test.not_nil(stop_at)
+                    test.not_nil(register_at)
+                    test.is_true(status_at < error_at)
+                    test.is_true(error_at < stop_at)
+                    test.is_true(stop_at < register_at)
+                    test.is_nil((string.find(shell, "console.warn('Failed to load import map:'", 1, true)))
+                end
+            end)
+
+            test.it("shows the generic error page when an early boot step fails without its own", function()
+                for _, path in ipairs({ '/index.jet', '/public/index.html' }) do
+                    local shell = read_source(path)
+                    local catch_at = string.find(shell, "console.error('Facade initialization failed:', err);", 1, true)
+                    local guard_at = catch_at and string.find(shell, "if (overlay.isConnected && !overlay.querySelector('wippy-error')) {", catch_at, true)
+                    local error_at = guard_at and string.find(shell, "showError('Facade initialization failed', err && err.message ? err.message : String(err));", guard_at, true)
+                    test.not_nil(catch_at)
+                    test.not_nil(guard_at)
+                    test.not_nil(error_at)
+                end
+            end)
         end)
 
         test.describe("config JSON structure (wippy-context-2.1)", function()
