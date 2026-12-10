@@ -154,7 +154,11 @@ local function execute(mode, args, inspection_name)
             and VALID_STATUSES[result.status] == true then
             stop_listening(result_channel)
             if result.status == "unavailable" then
-                return unavailable(tostring(result.reason))
+                local reason = result.reason
+                if type(reason) ~= "string" or reason == "" then
+                    reason = "the user interface did not say why"
+                end
+                return unavailable(reason)
             end
             if inspection_name then
                 return require("attention_read").project(result, inspection_name)

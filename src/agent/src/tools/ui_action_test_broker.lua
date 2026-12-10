@@ -13,7 +13,7 @@ type BrokerArgs = {
     inspection_registry_id: string?,
     inspection_operation: string?,
     result_status: string?,
-    result_reason: string?,
+    result_reason: string | number?,
 }
 
 local function wait_for_request(timeout_duration)

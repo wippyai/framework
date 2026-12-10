@@ -110,8 +110,11 @@ function attention_context_tool.set(args)
             and result.request_id == all_context.call_id
             and result.session_id == runtime.session_id then
             stop_listening(result_channel)
-            if result.error then
-                local rejection = tostring(result.error)
+            if result.error ~= nil then
+                local rejection = result.error
+                if type(rejection) ~= "string" or rejection == "" then
+                    rejection = "the user interface did not say why"
+                end
                 if result.reason == "unavailable" then
                     rejection = rejection .. ": unavailable"
                     if type(result.forced_reason) == "string" and FORCED_REASONS[result.forced_reason] then
