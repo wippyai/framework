@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.59](https://github.com/wippyai/framework/compare/facade-v0.6.53...facade-v0.6.59) (2026-12-10)
+
+
+### Miscellaneous Chores
+
+* **facade:** no module change from 0.6.58. This release moves the release manifest from 0.6.53, because 0.6.54 to 0.6.58 were published by hand ([#333](https://github.com/wippyai/framework/issues/333)) ([6af4f89](https://github.com/wippyai/framework/commit/6af4f8989b785f7dae4fe70ef8a8772bcf57e2d4))
+
 ## [0.6.58](https://github.com/wippyai/framework/compare/facade-v0.6.57...facade-v0.6.58) (2026-12-10)
 
 - Target Web Host 1.0.75. The chat shows provider thinking in order with the tool rows, and tool rows and thinking boxes load their content with the reader's own check. Both turn on only with a Session that declares them; with an older Session the chat looks as before. Web Host 1.0.75 also adds relay error codes for a rejected `ws.sendWithResponse()` and fixes the chat scroll position on resize.
