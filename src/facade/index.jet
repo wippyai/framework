@@ -146,14 +146,17 @@
 
         // Use the Host validator and composer before any module loading.
         await loadImportMapBootstrap();
+        // The Host bundle cannot load without its import map, so a failed fetch
+        // stops here with its cause instead of a later bare-specifier error.
         var hostImportMap;
+        var importMapUrl = cfg.facade_url + '/import-map.json';
         try {
-            var mapRes = await fetch(cfg.facade_url + '/import-map.json');
-            if (mapRes.ok) {
-                hostImportMap = await mapRes.json();
-            }
-        } catch (e) {
-            console.warn('Failed to load import map:', e);
+            var mapRes = await fetch(importMapUrl);
+            if (!mapRes.ok) throw new Error('Server returned ' + mapRes.status);
+            hostImportMap = await mapRes.json();
+        } catch (mapErr) {
+            showError('Failed to load import map', 'Could not load ' + importMapUrl + ' — ' + mapErr.message);
+            throw mapErr;
         }
         window.WippyImportMapBootstrap.register(undefined, hostImportMap, cfg.importMap, document.baseURI);
 
