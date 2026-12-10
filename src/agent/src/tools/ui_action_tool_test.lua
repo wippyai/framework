@@ -143,6 +143,41 @@ local function define_tests()
         end)
     end)
     test.describe("UI action tool process delivery", function()
+        local unavailable_cases = {
+            { title = "uses fallback text for an unavailable reply with no reason" },
+            { title = "uses fallback text for an unavailable reply with an empty reason", reason = "" },
+            { title = "uses fallback text for an unavailable reply with a non-string reason", reason = 42 },
+        }
+        for index, case in ipairs(unavailable_cases) do
+            test.it(case.title, function()
+                for _, name in ipairs({
+                    "ui_action_highlight", "ui_action_confirm", "ui_action_select",
+                    "ui_action_capture_visual", "attention_get_focus",
+                }) do
+                    local inspection = name == "attention_get_focus"
+                    local broker_command, broker_pid = start_broker({
+                        inspect = inspection,
+                        inspection_registry_id = inspection and "wippy.agent.tools:" .. name or nil,
+                        result_status = "unavailable",
+                        result_reason = case.reason,
+                    })
+                    local context = { call_id = "unavailable-fallback-" .. index .. "-" .. name }
+                    context[inspection and "attention_inspection_runtime" or "ui_action_runtime"] = {
+                        broker_pid = broker_pid, delivery_handle = "unavailable-delivery",
+                        session_id = "session-unavailable", host_instance_id = "host-unavailable",
+                    }
+                    local result, err = funcs.new():with_context(context):call("wippy.agent.tools:" .. name, {})
+                    test.is_nil(result)
+                    test.not_nil(err)
+                    test.contains(tostring(err), "UI action unavailable: the user interface did not say why")
+                    test.is_nil((string.find(tostring(err), "nil", 1, true)))
+                    local response, response_err = receive_with_timeout(broker_command:response(), "5s")
+                    test.is_nil(response_err)
+                    test.not_nil(response)
+                end
+            end)
+        end
+
         test.it("returns broker unavailability as an error with the forced-loss reason", function()
             local tools = {
                 "ui_action_highlight", "ui_action_confirm", "ui_action_select",

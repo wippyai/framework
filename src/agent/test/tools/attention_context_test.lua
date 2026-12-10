@@ -90,6 +90,24 @@ local function define_tests()
             reply.forced_reason = nil
             expect_rejection("")
         end)
+
+        test.it("uses fallback text for an empty rejection error", function()
+            reply.error = ""
+            local result, err = attention_context_tool.set({ enabled = true })
+            test.is_nil(result)
+            test.eq(err, "Attention context update rejected: the user interface did not say why: unavailable (config_off)")
+            test.is_true(unlistened)
+        end)
+
+        test.it("uses fallback text for a non-string rejection error", function()
+            for _, value in ipairs({ 42, false, { "unavailable" } }) do
+                reply.error = value
+                local result, err = attention_context_tool.set({ enabled = true })
+                test.is_nil(result)
+                test.eq(err, "Attention context update rejected: the user interface did not say why: unavailable (config_off)")
+                test.is_true(unlistened)
+            end
+        end)
     end)
 end
 
