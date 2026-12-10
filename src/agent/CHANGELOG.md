@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Features
+
+* Carry `thinking_display` from registry entries through discovery, compilation, and the runner, with an `agent_options` override.
+
 ### Bug Fixes
 
 * Label per-step recalled memory as background rather than a user message or new request. It supports the current user task without replacing it. After installing the release containing this fix, users can remove their local memory-label override; the companion Session fix preserves the task across mid-turn checkpoints. This change is not included in Agent 0.5.4.

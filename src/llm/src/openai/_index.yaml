@@ -154,6 +154,7 @@ entries:
     modules:
       - json
     imports:
+      thinking_display: wippy.llm.util:thinking_display
       output: wippy.llm:output
       route: wippy.llm.util:route
       prompt: wippy.llm:prompt

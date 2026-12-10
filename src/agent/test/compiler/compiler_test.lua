@@ -2477,6 +2477,7 @@ local function define_tests()
                 max_tokens = 8192,
                 temperature = 0.8,
                 thinking_effort = 50,
+                thinking_display = "summarized",
                 prompt = "You are a full agent.",
                 tools = { "basic:tool" },
                 memory = { "memory:item1", "memory:item2" },
@@ -2502,6 +2503,7 @@ local function define_tests()
             test.eq(compiled_spec.max_tokens, 8192)
             test.eq(compiled_spec.temperature, 0.8)
             test.eq(compiled_spec.thinking_effort, 50)
+            test.eq(compiled_spec.thinking_display, "summarized")
             test.eq(#compiled_spec.memory, 2)
             test.eq(compiled_spec.memory[1], "memory:item1")
             test.not_nil(compiled_spec.memory_contract)

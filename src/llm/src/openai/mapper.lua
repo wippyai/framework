@@ -1,4 +1,5 @@
 local json = require("json")
+local thinking_display = require("thinking_display")
 local tool_ids = require("tool_id")
 local output = require("output")
 local route = require("route")
@@ -341,6 +342,7 @@ function openai_mapper.map_options(contract_options, accepts): (table, string?)
 
     local opts = {}
     local is_reasoning_request = route.fact(accepts, "thinking", openai_mapper.CAPABILITY) == "adaptive"
+    local display = thinking_display.resolve(contract_options.thinking_display, "openai")
 
     if contract_options.max_tokens then
         opts.max_output_tokens = contract_options.max_tokens
@@ -348,6 +350,7 @@ function openai_mapper.map_options(contract_options, accepts): (table, string?)
 
     if is_reasoning_request then
         local reasoning = {}
+        if display == "summarized" then reasoning.summary = "auto" end
         if contract_options.thinking_effort ~= nil then
             reasoning.effort = map_thinking_effort(contract_options.thinking_effort)
         end
@@ -451,6 +454,24 @@ function openai_mapper.collect_reasoning_text(output_items)
         end
     end
     return thinking
+end
+
+function openai_mapper.map_thinking(metadata, reasoning_items)
+    local kind, withheld = nil, false
+    for _, item in ipairs(reasoning_items or {}) do
+        if item.type == "reasoning" then
+            if type(item.encrypted_content) == "string" and item.encrypted_content ~= "" then withheld = true end
+            for _, part in ipairs(item.summary or {}) do
+                if part.type == "summary_text" and type(part.text) == "string" and part.text ~= "" then
+                    kind = kind or "summary"
+                end
+            end
+            for _, part in ipairs(item.content or {}) do
+                if part.type == "reasoning_text" and type(part.text) == "string" and part.text ~= "" then kind = "text" end
+            end
+        end
+    end
+    thinking_display.capture(metadata, openai_mapper.collect_reasoning_text(reasoning_items), kind, withheld)
 end
 
 function openai_mapper.map_tool_calls(function_call_items)
@@ -560,10 +581,7 @@ function openai_mapper.map_success_response(api_response, context)
         response.metadata.response_id = api_response.id
     end
 
-    local thinking = openai_mapper.collect_reasoning_text(reasoning_items)
-    if thinking ~= "" then
-        response.metadata.thinking = thinking
-    end
+    openai_mapper.map_thinking(response.metadata, reasoning_items)
 
     local mapped_tool_calls = openai_mapper.map_tool_calls(function_calls)
 

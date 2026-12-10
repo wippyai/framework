@@ -346,6 +346,7 @@ local function define_tests()
                 end,
                 check = function(payload)
                     test.eq(payload.generationConfig.thinkingConfig.thinkingBudget, 0)
+                    test.is_nil(payload.generationConfig.thinkingConfig.includeThoughts)
                     test.eq(payload.generationConfig.temperature, 0.3)
                 end
             },
@@ -371,7 +372,8 @@ local function define_tests()
 
                 it("merges route options.request into the " .. driver.name .. " " .. method .. " wire body after mapping", function()
                     local sent = setup(driver.request)
-                    local _, err = call(method, { model = "route-model" })
+                    local _, err = call(method, { model = "route-model",
+                        thinking_display = driver.name == "google" and "summarized" or nil })
                     test.is_nil(err)
                     driver.check(sent.payload :: table, method)
                 end)
@@ -565,14 +567,14 @@ local function define_tests()
                 llm._providers = { driver_declares_legacy_reasoning_flag = function() return false end, driver_output_policy = function() return nil, nil end, open = function()
                     return { [method] = function(_, args) return handler.handler(args) end }
                 end }
-                local result, err = call(method, { provider_id = "route", model = "wire", accepts = { thinking = "adaptive" } })
+                local result, err = call(method, { provider_id = "route", model = "wire", accepts = { thinking = "budget" } })
                 test.is_nil(result)
                 test.eq(err:kind(), errors.INVALID)
                 test.eq(tostring(err), err:message())
                 test.contains(err:message(), "Google")
                 test.eq(err:kind(), errors.INVALID)
                 test.eq(tostring(err), err:message())
-                test.contains(err:message(), "adaptive")
+                test.contains(err:message(), "budget")
             end)
         end
 

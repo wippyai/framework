@@ -1346,7 +1346,8 @@ local function define_tests()
                     "prompt_tokens":24,"total_tokens":27}}]]), { tool_name_map = {} }) :: any
 
                 test.eq(response.result.content, "51")
-                test.is_nil(response.metadata.thinking)
+                test.eq(response.metadata.thinking, "")
+                test.eq(response.metadata.thinking_kind, "none")
                 test.eq(response.tokens.thinking_tokens, 0)
             end)
         end)

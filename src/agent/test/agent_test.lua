@@ -2749,6 +2749,7 @@ local function define_tests()
                     name = "Thinking Agent",
                     model = "gpt-4o-mini",
                     thinking_effort = 75,
+                    thinking_display = "summarized",
                     prompt = "I think deeply.",
                     tools = {}
                 }
@@ -2774,6 +2775,16 @@ local function define_tests()
                 local result = test_agent:step(prompt_builder)
 
                 test.eq((captured_options :: any).thinking_effort, 75)
+                test.eq((captured_options :: any).thinking_display, "summarized")
+                local override = agent.new({
+                    id = "display-override", model = "gpt-4o-mini", thinking_display = "summarized",
+                    agent_options = { thinking_display = "omitted" }, tools = {}
+                })
+                override:step(prompt_builder)
+                test.eq((captured_options :: any).thinking_display, "omitted")
+                local unset = agent.new({ id = "display-unset", model = "gpt-4o-mini", tools = {} })
+                unset:step(prompt_builder)
+                test.is_nil((captured_options :: any).thinking_display)
                 test.eq(test_agent.total_tokens.thinking, 20)
 
                 agent._llm = nil
@@ -2844,7 +2855,7 @@ local function define_tests()
                 llm._model_resolver = { resolve = function()
                     return { name = "effort-model", capabilities = { "generate" }, providers = {
                         { id = "wippy.llm.claude:provider", provider_model = "wire-model",
-                            thinking = "budget", options = { thinking_effort = 60 } }
+                            thinking = "budget", options = { thinking_effort = 60, thinking_display = "summarized" } }
                     } }
                 end }
                 llm._providers = {
@@ -2860,8 +2871,8 @@ local function define_tests()
                 llm._usage_tracker = { track_usage = function() return "test-usage" end }
 
                 for _, case in ipairs({
-                    { options = { thinking_effort = 0 }, expected = 0 },
-                    { options = {}, expected = 60 }
+                    { options = { thinking_effort = 0, thinking_display = "omitted" }, expected = 0, display = "omitted" },
+                    { options = {}, expected = 60, display = "summarized" }
                 }) do
                     local runner = agent.new({ id = "effort-agent", model = "effort-model",
                         max_tokens = 8192, agent_options = case.options })
@@ -2871,6 +2882,7 @@ local function define_tests()
                     test.is_nil(err)
                     test.not_nil(result)
                     test.eq(sent.thinking_effort, case.expected)
+                    test.eq(sent.thinking_display, case.display)
                     if case.expected == 0 then
                         test.is_nil(sent.thinking_budget_tokens)
                     else

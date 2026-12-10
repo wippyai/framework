@@ -28,6 +28,12 @@ local function failure(name, reply, kind, message, details, reason)
         message = message, details = details or {}, reason = reason }
 end
 local function success(name, reply, reason, metadata, aliases, google_tokens)
+    metadata = metadata or { request_id = "kept" }
+    metadata.thinking = ""
+    metadata.thinking_kind = "none"
+    if reply.content or reply.output and reply.output.message then
+        metadata.thinking_blocks = {}
+    end
     local tokens = { prompt_tokens = 120, completion_tokens = 64, total_tokens = 184,
         cache_write_tokens = 0, cache_read_tokens = 0 }
     if not google_tokens then tokens.thinking_tokens = 0 end
@@ -36,7 +42,7 @@ local function success(name, reply, reason, metadata, aliases, google_tokens)
         tokens.cache_read_input_tokens = 0
     end
     return { name = name, reply = reply, data = { answer = "ok" },
-        tokens = tokens, reason = reason, metadata = metadata or { request_id = "kept" } }
+        tokens = tokens, reason = reason, metadata = metadata }
 end
 local function transport()
     return failure("transport failure", nil, "Unavailable", "Connection refused", { request_id = "kept" })

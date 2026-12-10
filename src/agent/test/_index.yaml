@@ -2,6 +2,15 @@ version: "1.0"
 namespace: app
 
 entries:
+  - name: thinking_display_fallback_test
+    kind: function.lua
+    meta: {type: test, group: Agent Framework}
+    source: file://thinking_display_fallback_test.lua
+    method: run_tests
+    imports:
+      test: wippy.test:test
+      agent: wippy.agent:agent
+
   - name: dep.wippy.test
     kind: ns.dependency
     meta:

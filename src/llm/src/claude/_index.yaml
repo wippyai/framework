@@ -119,6 +119,7 @@ entries:
       - json
     imports:
       thinking: wippy.llm.util:thinking
+      thinking_display: wippy.llm.util:thinking_display
       prompt: wippy.llm:prompt
       output: wippy.llm:output
       route: wippy.llm.util:route

@@ -32,6 +32,7 @@ local function handle_streaming(stream_response, context, stream_config, err)
     local final_usage = nil
     local reasoning_details = nil
     local reasoning_text = nil
+    local reasoning_plain = false
     local deferred: any = nil
 
     local _, stream_err, _ = generate_handler._client.process_stream(stream_response, {
@@ -61,9 +62,9 @@ local function handle_streaming(stream_response, context, stream_config, err)
             end
         end,
 
-        on_reasoning = function(reasoning_chunk)
+        on_reasoning = function(reasoning_chunk, kind)
             if streamer.send_thinking then
-                streamer:send_thinking(reasoning_chunk)
+                streamer:send_thinking(reasoning_chunk, kind)
             end
         end,
 
@@ -78,6 +79,7 @@ local function handle_streaming(stream_response, context, stream_config, err)
             final_usage = result.usage
             reasoning_details = result.reasoning_details
             reasoning_text = result.reasoning
+            reasoning_plain = result.reasoning_plain == true
         end
     })
 
@@ -99,7 +101,7 @@ local function handle_streaming(stream_response, context, stream_config, err)
         metadata = stream_response.metadata or {}
     }
 
-    generate_handler._mapper.map_thinking(response.metadata, reasoning_details, reasoning_text)
+    generate_handler._mapper.map_thinking(response.metadata, reasoning_details, reasoning_text, reasoning_plain)
 
     return response
 end

@@ -24,6 +24,40 @@ The LLM module provides a single, consistent way to work with Large Language Mod
 
 It supports text generation, tool calling, structured output, embeddings, and streaming. Models can be referenced by name or by class (like "fast" or "reasoning"), and the system automatically picks the best available option. Usage tracking and cost calculation are automatic.
 
+## Thinking display
+
+Set `thinking_display` in call options or model route options to `summarized`,
+`omitted`, or `updates`. Leave it unset to keep the provider default.
+
+Claude and Bedrock Claude send `thinking.display` only with enabled or adaptive
+thinking. `updates` also adds the provider's required beta, keeping existing
+beta names. OpenAI Responses requests `reasoning.summary = "auto"` for
+`summarized`, and omits the summary field for `omitted`. Gemini uses
+`generationConfig.thinkingConfig.includeThoughts` with `true` or `false` only
+when the route declares `thinking = "adaptive"`. Its default remains `none`.
+OpenAI and Gemini map `updates` to `summarized` with one warning. Generic
+OpenAI-compatible endpoints ignore any display value with one warning.
+Unknown values are ignored with one warning.
+
+Successful responses always include `metadata.thinking` and
+`metadata.thinking_kind`. Without readable output, they contain `""` and `none`,
+or `""` and `withheld` when the provider supplies opaque reasoning evidence.
+An empty string alone does not mean the provider withheld reasoning.
+
+With readable output, Claude and Bedrock use `progress` for requested `updates`
+and `summary` otherwise. Gemini thoughts and OpenAI reasoning summaries use
+`summary`. OpenAI reasoning text and compatible plain reasoning use `text`.
+Compatible detail summaries use `summary`; readable detail text takes
+precedence over a mirrored plain reasoning field. Other readable kinds fall
+back to `text`. The requested display mode labels output only after readable
+text exists; a request never creates captured thinking.
+
+Readable text takes precedence over opaque blocks. Signed blocks and replay
+metadata remain unchanged. Gemini thought parts never enter the answer.
+Thinking stream chunks retain `{type = "thinking", content = "..."}` and can
+include optional `kind = "summary"`, `"text"`, or `"progress"`, without Session
+markers. Empty chunks do not establish readable capture.
+
 ## Providers
 
 - **OpenAI** - GPT-4o, GPT-4o-mini, O1 reasoning models, embeddings

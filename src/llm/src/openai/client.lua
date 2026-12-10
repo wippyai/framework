@@ -453,9 +453,9 @@ function openai_client.process_stream(stream_response, callbacks): (string?, any
                         emit_call(key)
                     end
                 end
-            elseif etype == "response.reasoning_summary_text.delta" then
+            elseif etype == "response.reasoning_summary_text.delta" or etype == "response.reasoning_text.delta" then
                 if parsed.delta and parsed.delta ~= "" then
-                    on_reasoning(parsed.delta)
+                    on_reasoning(parsed.delta, etype == "response.reasoning_text.delta" and "text" or "summary")
                 end
             elseif etype == "response.completed" then
                 if parsed.response then

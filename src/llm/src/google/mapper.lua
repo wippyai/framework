@@ -1,4 +1,5 @@
 local json = require("json")
+local thinking_display = require("thinking_display")
 local tool_arguments = require("tool_arguments")
 local output = require("output")
 local uuid = require("uuid")
@@ -11,7 +12,7 @@ mapper.CAPABILITY = {
     name = "Google",
     defaults = { thinking = "none" },
     supported = {
-        thinking = { none = true },
+        thinking = { adaptive = true, none = true },
         structured_output = { native = true },
         deferred_tools = { [false] = true }
     }
@@ -308,7 +309,7 @@ function mapper.map_options(contract_options, accepts)
     end
     if not contract_options then return {} end
 
-    return {
+    local options = {
         maxOutputTokens = contract_options.max_tokens,
         temperature = contract_options.temperature,
         stopSequences = contract_options.stop_sequences,
@@ -317,6 +318,11 @@ function mapper.map_options(contract_options, accepts)
         presencePenalty = contract_options.presence_penalty,
         frequencyPenalty = contract_options.frequency_penalty
     }
+    local display = thinking_display.resolve(contract_options.thinking_display, "google")
+    if display and route.fact(accepts, "thinking", mapper.CAPABILITY) ~= "none" then
+        options.thinkingConfig = { includeThoughts = display == "summarized" }
+    end
+    return options
 end
 
 function mapper.map_tool_calls(content_parts)
@@ -403,12 +409,15 @@ function mapper.map_success_response(google_response)
     end
 
     local content = ""
+    local thoughts = ""
     local candidate = google_response.candidates[1]
 
     local tool_calls = {}
     if candidate.content and candidate.content.parts then
         for _, content_part in ipairs(candidate.content.parts) do
-            if content_part.text then
+            if content_part.thought == true then
+                thoughts = thoughts .. (content_part.text or "")
+            elseif content_part.text then
                 content = content .. content_part.text
             elseif content_part.functionCall then
                 table.insert(tool_calls, content_part)
@@ -420,6 +429,7 @@ function mapper.map_success_response(google_response)
         success = true,
         metadata = google_response.metadata or {}
     }
+    thinking_display.capture(response.metadata, thoughts, "summary")
     local mapped_tool_calls = {}
     if #tool_calls > 0 then
         mapped_tool_calls = mapper.map_tool_calls(tool_calls)
