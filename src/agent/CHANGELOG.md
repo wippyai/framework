@@ -10,6 +10,18 @@
 
 * Label per-step recalled memory as background rather than a user message or new request. It supports the current user task without replacing it. After installing the release containing this fix, users can remove their local memory-label override; the companion Session fix preserves the task across mid-turn checkpoints. This change is not included in Agent 0.5.4.
 
+## [0.5.18](https://github.com/wippyai/framework/compare/agent-v0.5.17...agent-v0.5.18) (2026-12-10)
+
+
+### Features
+
+* **llm,agent:** thinking display option and normalized thinking kinds ([#326](https://github.com/wippyai/framework/issues/326)) ([db521a0](https://github.com/wippyai/framework/commit/db521a063286b7a59f507f21a61c7b1601d1fd8f))
+
+
+### Bug Fixes
+
+* **agent:** use fallback text for missing or invalid UI action reasons ([#325](https://github.com/wippyai/framework/issues/325)) ([96df1d7](https://github.com/wippyai/framework/commit/96df1d71f810fb3ea7368a7dc9b09dd0979d734b))
+
 ## [0.5.17](https://github.com/wippyai/framework/compare/agent-v0.5.16...agent-v0.5.17) (2026-12-07)
 
 
