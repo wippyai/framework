@@ -35,9 +35,9 @@ beta names. OpenAI Responses requests `reasoning.summary = "auto"` for
 `summarized`, and omits the summary field for `omitted`. Gemini uses
 `generationConfig.thinkingConfig.includeThoughts` with `true` or `false` only
 when the route declares `thinking = "adaptive"`. Its default remains `none`.
-OpenAI and Gemini map `updates` to `summarized` with one warning. Generic
-OpenAI-compatible endpoints ignore any display value with one warning.
-Unknown values are ignored with one warning.
+OpenAI and Gemini map `updates` to `summarized` with one warning per request.
+Generic OpenAI-compatible endpoints ignore any display value with one warning
+per request. Unknown values are ignored with one warning per request.
 
 Successful responses always include `metadata.thinking` and
 `metadata.thinking_kind`. Without readable output, they contain `""` and `none`,
