@@ -1,26 +1,21 @@
 # Changelog
 
-## Unreleased
-
-### Features
-
-* Add optional thinking chunk kinds from provider streams for live thinking labels.
-* Add optional `thinking_display` mappings for Claude, Bedrock, OpenAI Responses, and Gemini. Generic OpenAI-compatible providers ignore the option with one WARN.
-* Normalize captured thinking kinds across providers. Successful responses always set `metadata.thinking` and `metadata.thinking_kind`, using `""` and `"none"` when no thinking is captured.
-* Support OpenAI `response.reasoning_text.delta` streaming alongside summary deltas.
-
-### Bug Fixes
-
-* Keep Gemini thought summaries out of answers and retain them in stream and non-stream thinking metadata.
-* Keep Google's default thinking capability as `none`. Send `includeThoughts` only for routes with a declared thinking capability.
-* Keep OpenAI-compatible structured output with unsolicited tool calls from raising a Lua error, and label selected detail summaries as `summary` in both response paths.
-
 ## [0.5.31](https://github.com/wippyai/framework/compare/llm-v0.5.30...llm-v0.5.31) (2026-12-10)
 
 
 ### Features
 
 * **llm,agent:** thinking display option and normalized thinking kinds ([#326](https://github.com/wippyai/framework/issues/326)) ([db521a0](https://github.com/wippyai/framework/commit/db521a063286b7a59f507f21a61c7b1601d1fd8f))
+* Add optional thinking chunk kinds from provider streams for live thinking labels.
+* Add optional `thinking_display` mappings for Claude, Bedrock, OpenAI Responses, and Gemini. Generic OpenAI-compatible providers ignore the option and log a WARN on each request.
+* Normalize captured thinking kinds across providers. Successful responses always set `metadata.thinking` and `metadata.thinking_kind`, using `""` and `"none"` when no thinking is captured. Code that tested `metadata.thinking` for presence must now test for an empty string. OpenAI-compatible stream and non-stream responses label selected detail summaries as `summary`.
+* Support OpenAI `response.reasoning_text.delta` streaming alongside summary deltas.
+
+
+### Bug Fixes
+
+* Keep Gemini thought summaries out of answers and retain them in stream and non-stream thinking metadata.
+* Keep Google's default thinking capability as `none`. Send `includeThoughts` only for routes with a declared thinking capability.
 
 ## [0.5.30](https://github.com/wippyai/framework/compare/llm-v0.5.29...llm-v0.5.30) (2026-11-26)
 
