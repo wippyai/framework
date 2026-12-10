@@ -3,21 +3,9 @@
 ## [0.6.59](https://github.com/wippyai/framework/compare/facade-v0.6.53...facade-v0.6.59) (2026-12-10)
 
 
-### Features
-
-* **facade:** pass tool approval options to the Web Host ([#289](https://github.com/wippyai/framework/issues/289)) ([850a95a](https://github.com/wippyai/framework/commit/850a95a7c85949f1f825925de3e3ea0e2b85b73a))
-
-
-### Bug Fixes
-
-* **facade:** stop with the cause when the Host import map fails to load ([#327](https://github.com/wippyai/framework/issues/327)) ([a3d0119](https://github.com/wippyai/framework/commit/a3d01191b2da97209f1971260bb52c2bcd88a2b2))
-
-
 ### Miscellaneous Chores
 
-* **facade:** target Web Host 1.0.73 ([#319](https://github.com/wippyai/framework/issues/319)) ([d263492](https://github.com/wippyai/framework/commit/d263492d1727f0926a7b568f69948dde9f2b7c8f))
-* **facade:** target Web Host 1.0.74 ([#321](https://github.com/wippyai/framework/issues/321)) ([06e4879](https://github.com/wippyai/framework/commit/06e48795c1fac2ba08ee9b212ac9c299a72a8797))
-* **facade:** target Web Host 1.0.75 ([#333](https://github.com/wippyai/framework/issues/333)) ([6af4f89](https://github.com/wippyai/framework/commit/6af4f8989b785f7dae4fe70ef8a8772bcf57e2d4))
+* **facade:** no module change from 0.6.58. This release moves the release manifest from 0.6.53, because 0.6.54 to 0.6.58 were published by hand ([#333](https://github.com/wippyai/framework/issues/333)) ([6af4f89](https://github.com/wippyai/framework/commit/6af4f8989b785f7dae4fe70ef8a8772bcf57e2d4))
 
 ## [0.6.58](https://github.com/wippyai/framework/compare/facade-v0.6.57...facade-v0.6.58) (2026-12-10)
 
