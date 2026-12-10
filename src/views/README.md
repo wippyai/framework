@@ -110,7 +110,27 @@ The response is a nested **camelCase** wippy-component-1.0 ESM descriptor (a val
 | `wippy.tagName` | `meta.tag_name` | `<pkg>.wippy.tagName` | `nil` |
 | `wippy.props` | `meta.props` | `<pkg>.wippy.props` | `nil` |
 | `wippy.events` | `meta.events` | `<pkg>.wippy.events` | `nil` |
+| `wippy.css` | `meta.css` (wins per field: `parts` and `properties`) | `<pkg>.wippy.css` | `nil` |
 | `wippy.autoRegister` | (always from `meta.auto_register` — deployment policy; bundle `wippy.autoRegister` ignored) | | |
+
+#### The `css` block (CSS parts and custom properties)
+
+A component can declare its CSS API next to `props` and `events`. The block is
+documentation for tools and agents. It changes no runtime behavior.
+
+```json
+"css": {
+  "parts": { "value": "", "delta": "The signed change." },
+  "properties": { "--dash-kpi-value-size": "Font size of the value." }
+}
+```
+
+- `parts` maps a part name to a short purpose. The purpose is an empty string when the name says it all.
+- `properties` maps a custom property name (it starts with `--`) to what it changes.
+- Both fields are optional.
+- Limits: at most 32 parts, 32 properties, and 40 characters in a part name. A part name is one token with no whitespace. A property name has no whitespace.
+- `meta.css` in the registry entry wins over the bundle's `wippy.css` field by field. If the registry sets `parts`, it replaces the bundle's `parts` as a whole. If it omits `properties`, the bundle's `properties` stay.
+- A block that breaks a rule is dropped as a whole, and views logs a warning once per component, source and reason. The other source still applies, and the component still loads.
 
 ### What to keep in YAML vs what to drop
 
@@ -135,7 +155,7 @@ and can be removed:
 - `meta.title` → comes from `package.json` `wippy.title` or top-level `title`
 - `meta.tag_name` → comes from `package.json` `wippy.tagName`
 - `meta.entry_point` → comes from `package.json` `wippy.path` (for `view.page`) or top-level `browser` (for `view.component`). Per [wippy-component-1.0 spec][spec], these are the canonical fields per package kind — `browser` is for ESM module / component entries, `wippy.path` is for HTML page entries. They are NOT interchangeable.
-- `meta.props`, `meta.events` → come from `package.json` `wippy.props` / `wippy.events`
+- `meta.props`, `meta.events`, `meta.css` → come from `package.json` `wippy.props` / `wippy.events` / `wippy.css`
 - proxy injections → come from `package.json` `wippy.proxy` (camelCase). For a per-entry override, set **`meta.proxy`** (camelCase payload) on the registry entry — it deep-merges ON TOP of the bundle's `wippy.proxy`, YAML winning per nested key (same overlay model as `meta.config_overrides`). `meta.proxy` is the **single** proxy field — the older snake-case `data.proxy` block has been removed. **The FE owns injection defaults:** `proxy.js` (`getProxyConfig`) defaults every injection ON when the field is absent, so an empty/minimal proxy means "all injections on". To DISABLE an injection, set it `false` in `meta.proxy` (or the bundle's `wippy.proxy`) — absence never disables. Server-rendered jet/template pages don't read a descriptor proxy; to override their injections, emit the config server-side in the page's YAML/template.
 
 #### YAML overlay pattern (variants)

@@ -401,6 +401,141 @@ local function define_tests()
         end)
     end)
 
+    test.describe("bundled_meta css block", function()
+        local function component(css: any): any
+            return { id = "ns:css", name = "css", title = "", tag_name = "css-elem", entry_point = "index.js", auto_register = false, css = css }
+        end
+        local function bundle(css: any): any
+            return { wippy = { type = "component", tagName = "css-elem", css = css } }
+        end
+        -- A unique tag per test, so that the warning for a dropped block is
+        -- not already claimed by an earlier run (the log dedup is shared).
+        local function unique_tag(): string
+            return "css-" .. tostring(os.time()) .. "-" .. tostring(math.random(1000000))
+        end
+
+        test.it("projects a bundle-only block", function()
+            local meta = bundle({ parts = { value = "", delta = "The change." }, properties = { ["--css-size"] = "Size." } })
+            local r = bundled_meta.project_component_response(meta, component(nil), "http://h/x/")
+            test.eq(r.wippy.css.parts.value, "")
+            test.eq(r.wippy.css.parts.delta, "The change.")
+            test.eq(r.wippy.css.properties["--css-size"], "Size.")
+        end)
+
+        test.it("projects a registry-only block", function()
+            local r = bundled_meta.project_component_response(bundle(nil), component({ parts = { frame = "The frame." } }), "http://h/x/")
+            test.eq(r.wippy.css.parts.frame, "The frame.")
+            test.eq(r.wippy.css.properties, nil)
+        end)
+
+        test.it("projects a registry block when there is no bundled meta", function()
+            local r = bundled_meta.project_component_response(nil, component({ properties = { ["--css-gap"] = "Gap." } }), "http://h/x/")
+            test.eq(r.wippy.css.properties["--css-gap"], "Gap.")
+        end)
+
+        test.it("the registry wins field by field: a set field replaces the bundle's field, an omitted field falls through", function()
+            local meta = bundle({
+                parts = { fromBundle = "", shared = "bundle" },
+                properties = { ["--css-from-bundle"] = "Bundle." },
+            })
+            local r = bundled_meta.project_component_response(meta, component({ parts = { shared = "registry" } }), "http://h/x/")
+            -- `parts` comes from the registry as a whole: no per-key merge.
+            test.eq(r.wippy.css.parts.shared, "registry")
+            test.eq(r.wippy.css.parts.fromBundle, nil)
+            -- `properties` is omitted by the registry, so the bundle's stays.
+            test.eq(r.wippy.css.properties["--css-from-bundle"], "Bundle.")
+        end)
+
+        test.it("an empty registry field replaces the bundle's field", function()
+            local meta = bundle({ parts = { fromBundle = "" } })
+            local r = bundled_meta.project_component_response(meta, component({ parts = {} }), "http://h/x/")
+            test.eq(next(r.wippy.css.parts), nil)
+        end)
+
+        test.it("has no css field when no source declares a block", function()
+            local r = bundled_meta.project_component_response(bundle(nil), component(nil), "http://h/x/")
+            test.eq(r.wippy.css, nil)
+            test.eq(bundled_meta.project_component_response(nil, component(nil), "http://h/x/").wippy.css, nil)
+        end)
+
+        test.it("drops an invalid bundle block, keeps the valid registry block, and the component still loads", function()
+            local comp = component({ parts = { frame = "" } })
+            comp.tag_name = unique_tag()
+            local meta = bundle({ parts = { ["bad name"] = "" }, properties = { ["--css-x"] = "X." } })
+            local r = bundled_meta.project_component_response(meta, comp, "http://h/x/")
+            test.eq(r.wippy.css.parts.frame, "")
+            -- The whole bundle block is dropped, so its valid field is gone too.
+            test.eq(r.wippy.css.properties, nil)
+            test.eq(r.browser, "index.js")
+            -- The warning slot is claimed, so the drop was logged (once).
+            local key = "css:" .. comp.tag_name .. ":bundle (package.json wippy.css):"
+                .. "part name \"bad name\" must be one token with no whitespace"
+            test.eq(bundled_meta._claim_once(key), false)
+        end)
+
+        test.it("drops an invalid registry block and keeps the valid bundle block", function()
+            local comp = component({ properties = { notDashed = "x" } })
+            comp.tag_name = unique_tag()
+            local r = bundled_meta.project_component_response(bundle({ parts = { frame = "" } }), comp, "http://h/x/")
+            test.eq(r.wippy.css.parts.frame, "")
+            test.eq(r.wippy.css.properties, nil)
+        end)
+
+        test.it("drops a block with no valid source and still loads", function()
+            local comp = component("not an object")
+            comp.tag_name = unique_tag()
+            local r = bundled_meta.project_component_response(nil, comp, "http://h/x/")
+            test.eq(r.wippy.css, nil)
+            test.eq(r.wippy.tagName, comp.tag_name)
+        end)
+
+        test.it("validates the shape", function()
+            local validate = bundled_meta.validate_css_block
+            test.eq(validate({}), nil)
+            test.eq(validate({ parts = {}, properties = {} }), nil)
+            test.eq(validate({ parts = { a = "" }, properties = { ["--a"] = "" } }), nil)
+            for _, bad in ipairs({ "text", 5, true, { "list" } }) do
+                test.ok(validate(bad) ~= nil, "rejects a non-object block")
+            end
+            test.ok(validate({ parts = "x" }) ~= nil, "rejects non-object parts")
+            test.ok(validate({ parts = { "list" } }) ~= nil, "rejects array parts")
+            test.ok(validate({ properties = 5 }) ~= nil, "rejects non-object properties")
+            test.ok(validate({ parts = { a = 1 } }) ~= nil, "rejects a purpose that is not a string")
+            test.ok(validate({ properties = { ["--a"] = {} } }) ~= nil, "rejects a purpose that is not a string")
+        end)
+
+        test.it("validates part and property names", function()
+            local validate = bundled_meta.validate_css_block
+            test.ok(validate({ parts = { ["a b"] = "" } }) ~= nil, "part name with a space")
+            test.ok(validate({ parts = { ["a\tb"] = "" } }) ~= nil, "part name with a tab")
+            test.ok(validate({ parts = { [""] = "" } }) ~= nil, "empty part name")
+            test.ok(validate({ properties = { size = "" } }) ~= nil, "property without --")
+            test.ok(validate({ properties = { ["-size"] = "" } }) ~= nil, "property with one dash")
+            test.ok(validate({ properties = { ["--"] = "" } }) ~= nil, "property that is only --")
+            test.ok(validate({ properties = { ["--a b"] = "" } }) ~= nil, "property with a space")
+            test.eq(validate({ parts = { ["value-2"] = "", ["x_y"] = "" } }), nil)
+        end)
+
+        test.it("enforces the limits: 32 parts, 32 properties, 40 characters in a part name", function()
+            local validate = bundled_meta.validate_css_block
+            local parts, properties = {}, {}
+            for i = 1, 32 do
+                parts["p" .. i] = ""
+                properties["--p" .. i] = ""
+            end
+            test.eq(validate({ parts = parts, properties = properties }), nil)
+            parts.p33 = ""
+            local reason = validate({ parts = parts })
+            test.ok(reason ~= nil and reason:find("33 entries", 1, true) ~= nil, tostring(reason))
+            properties["--p33"] = ""
+            reason = validate({ properties = properties })
+            test.ok(reason ~= nil and reason:find("33 entries", 1, true) ~= nil, tostring(reason))
+            test.eq(validate({ parts = { [string.rep("a", 40)] = "" } }), nil)
+            reason = validate({ parts = { [string.rep("a", 41)] = "" } })
+            test.ok(reason ~= nil and reason:find("longer than 40", 1, true) ~= nil, tostring(reason))
+        end)
+    end)
+
     test.describe("bundled_meta failure messages and log dedup", function()
         test.it("refuses a relative URL and names PUBLIC_API_URL instead of an HTTP client error", function()
             local meta, err, url = bundled_meta._fetch("/app/keeper/")

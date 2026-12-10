@@ -8,7 +8,7 @@ local bundled_meta = require("bundled_meta")
 --
 -- Source-of-truth: prefer the bundled wippy-meta.json (the consumer's
 -- package.json `wippy` block, emitted at build time by
--- @wippy-fe/vite-plugin) for `props`, `events`, `tag_name`, `entry_point`,
+-- @wippy-fe/vite-plugin) for `props`, `events`, `css`, `tag_name`, `entry_point`,
 -- `name`, `title`. Falls back to the YAML registry entry's `meta.*` fields
 -- when bundled meta is missing or omits the specific field. See
 -- `bundled_meta.project_component_response` for the per-field mapping.
@@ -27,6 +27,7 @@ type ComponentResponse = {
         type: string,
         props: any?,
         events: any?,
+        css: any?,
         autoRegister: boolean,
     },
 }
