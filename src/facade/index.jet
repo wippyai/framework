@@ -346,6 +346,11 @@
         });
     } catch (err) {
         console.error('Facade initialization failed:', err);
+        // A step that failed without its own error page, for example the import map
+        // bootstrap script or an invalid import map, must not leave the spinner.
+        if (overlay.isConnected && !overlay.querySelector('wippy-error')) {
+            showError('Facade initialization failed', err && err.message ? err.message : String(err));
+        }
     }
     })();
 </script>
