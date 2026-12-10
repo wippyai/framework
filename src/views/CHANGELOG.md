@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.16](https://github.com/wippyai/framework/compare/views-v0.5.15...views-v0.5.16) (2026-12-10)
+
+
+### Features
+
+* **views:** add the optional css block to the component descriptor ([#328](https://github.com/wippyai/framework/issues/328)) ([987fe2f](https://github.com/wippyai/framework/commit/987fe2ff8aaac7dac1825f55a4e4477e0f7c1aff))
+
 ## [0.5.15](https://github.com/wippyai/framework/compare/views-v0.5.14...views-v0.5.15) (2026-11-22)
 
 
