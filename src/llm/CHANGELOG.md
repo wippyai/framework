@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.32](https://github.com/wippyai/framework/compare/llm-v0.5.31...llm-v0.5.32) (2026-12-10)
+
+
+### Bug Fixes
+
+* **agent:** require wippy/llm 0.5.31 ([#331](https://github.com/wippyai/framework/issues/331)) ([cb48c5f](https://github.com/wippyai/framework/commit/cb48c5f4db7665c38e88f03b2018b315beffbca9))
+* **llm:** return refused model resolver and usage tracker contract errors ([#317](https://github.com/wippyai/framework/issues/317)) ([11679da](https://github.com/wippyai/framework/commit/11679dac27704c03bd54b51098ffb8a58f9f5af7))
+
 ## [0.5.31](https://github.com/wippyai/framework/compare/llm-v0.5.30...llm-v0.5.31) (2026-12-10)
 
 
