@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.58](https://github.com/wippyai/framework/compare/facade-v0.6.57...facade-v0.6.58) (2026-12-10)
+
+- Target Web Host 1.0.75. The chat shows provider thinking in order with the tool rows, and tool rows and thinking boxes load their content with the reader's own check. Both turn on only with a Session that declares them; with an older Session the chat looks as before. Web Host 1.0.75 also adds relay error codes for a rejected `ws.sendWithResponse()` and fixes the chat scroll position on resize.
+- When the Web Host `import-map.json` cannot be loaded, the facade now shows the error page "Failed to load import map" with the URL and the cause, and stops. Before, it logged a warning, and the Host bundle then failed with a bare-specifier error (#327).
+- The vendored `loading.js`, `import-map-bootstrap.js` and their source maps are unchanged from Web Host 1.0.74.
+
 ## [0.6.57](https://github.com/wippyai/framework/compare/facade-v0.6.56...facade-v0.6.57) (2026-12-01)
 
 - Target Web Host 1.0.74. Tool calls and decided tool approvals show as collapsed status rows. They open to details only with Session 0.8.0 or later; with an older Session they look as before. Thinking shows as plain text, and the Session form text areas use the dark input background.
