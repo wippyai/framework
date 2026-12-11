@@ -397,6 +397,96 @@ local function define_tests()
                 test.eq(messages[2].metadata.turn, 1)
                 test.is_nil(messages[3].metadata)
             end)
+
+            it("drops and marks stale reasoning_details alongside thinking_blocks", function()
+                local details = { { type = "reasoning.encrypted", data = "enc-1" } }
+                local builder = prompt.new()
+                builder:add_user("first")
+                builder:add_message(prompt.ROLE.ASSISTANT, { prompt.text("answer one") }, nil,
+                    { reasoning_details = details, turn = 1 })
+                builder:add_user("second")
+                builder:add_function_call("lookup", "{}", "call_2")
+                builder.messages[#builder.messages].metadata = { reasoning_details = details, turn = 2 }
+                builder:add_function_result("lookup", "found", "call_2")
+
+                local _, err = builder:drop_stale_thinking(function(msg) return msg.metadata.turn >= 2 end)
+                test.is_nil(err)
+                local after_drop = builder:get_messages()
+                test.is_nil(after_drop[2].metadata.reasoning_details)
+                test.eq(after_drop[4].metadata.reasoning_details, details)
+
+                builder:mark_stale_thinking(function() return false end)
+                local after_mark = builder:get_messages()
+                test.is_true(after_mark[4].metadata.stale_thinking)
+            end)
+
+            it("drops legacy reasoning fields without mutating stored rows and retains display text", function()
+                local details = { { type = "reasoning.encrypted", data = "encrypted" } }
+                local legacy = { role = prompt.ROLE.ASSISTANT, content = { prompt.text("answer") },
+                    reasoning_details = details, reasoning_content = "old content", reasoning = "old reasoning" }
+                local display = { role = prompt.ROLE.ASSISTANT, content = { prompt.text("answer") },
+                    metadata = { thinking = "visible thought", thinking_kind = "text", reasoning_details = details } }
+                local builder = prompt.new({
+                    { role = prompt.ROLE.USER, content = { prompt.text("first") } }, legacy,
+                    { role = prompt.ROLE.USER, content = { prompt.text("second") } }, display,
+                    { role = prompt.ROLE.USER, content = { prompt.text("third") } },
+                })
+                local _, err = builder:drop_stale_thinking(function() return false end)
+                test.is_nil(err)
+                local rows = builder:get_messages()
+                test.is_nil(rows[2].reasoning_details)
+                test.is_nil(rows[2].reasoning_content)
+                test.is_nil(rows[2].reasoning)
+                test.eq(legacy.reasoning_details, details)
+                test.eq(legacy.reasoning_content, "old content")
+                test.is_nil(rows[4].metadata.reasoning_details)
+                test.eq(rows[4].metadata.thinking, "visible thought")
+                test.is_true(rows[4].metadata.stale_thinking)
+                test.is_nil(display.metadata.stale_thinking)
+            end)
+
+            it("marks stale plaintext and legacy reasoning in the current round", function()
+                for _, row in ipairs({
+                    { role = prompt.ROLE.FUNCTION_CALL, function_call = { id = "c", name = "lookup", arguments = "{}" },
+                        reasoning_details = { { type = "reasoning.encrypted", data = "encrypted" } } },
+                    { role = prompt.ROLE.FUNCTION_CALL, function_call = { id = "c", name = "lookup", arguments = "{}" },
+                        reasoning_content = "legacy" },
+                    { role = prompt.ROLE.FUNCTION_CALL, function_call = { id = "c", name = "lookup", arguments = "{}" },
+                        metadata = { thinking = "visible", thinking_kind = "text" } },
+                }) do
+                    local builder = prompt.new({ { role = prompt.ROLE.USER, content = { prompt.text("question") } }, row })
+                    local _, err = builder:drop_stale_thinking(function() return false end)
+                    test.is_nil(err)
+                    builder:mark_stale_thinking(function() return false end)
+                    test.is_true(builder:get_messages()[2].metadata.stale_thinking)
+                    test.is_nil(row.metadata and row.metadata.stale_thinking)
+                end
+            end)
+        end)
+
+        describe("active_user_turn_start", function()
+            it("ignores tool-result image and steering user messages after function_result", function()
+                local messages = {
+                    { role = prompt.ROLE.SYSTEM, content = "sys" },
+                    { role = prompt.ROLE.USER, content = "first" },
+                    { role = prompt.ROLE.ASSISTANT, content = "done" },
+                    { role = prompt.ROLE.USER, content = "second" },
+                    { role = prompt.ROLE.FUNCTION_CALL, function_call = { id = "c1", name = "snap", arguments = "{}" } },
+                    { role = prompt.ROLE.FUNCTION_RESULT, function_call_id = "c1", name = "snap", content = "ok" },
+                    { role = prompt.ROLE.USER, content = { { type = "image", source = { type = "url", url = "https://x/1.png" } } } },
+                    { role = prompt.ROLE.FUNCTION_CALL, function_call = { id = "c2", name = "check", arguments = "{}" } },
+                    { role = prompt.ROLE.FUNCTION_RESULT, function_call_id = "c2", name = "check", content = "ok" },
+                    { role = prompt.ROLE.USER, content = "steering reminder" },
+                }
+                test.eq(prompt.active_user_turn_start(messages), 4)
+            end)
+
+            it("returns 0 when no user message exists", function()
+                test.eq(prompt.active_user_turn_start({
+                    { role = prompt.ROLE.SYSTEM, content = "sys" },
+                    { role = prompt.ROLE.FUNCTION_CALL, function_call = { id = "c1", name = "f", arguments = "{}" } },
+                }), 0)
+            end)
         end)
 
         it("preserves explicit result failures through build and clone without inspecting success payloads", function()

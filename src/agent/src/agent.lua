@@ -885,7 +885,8 @@ function agent:step(prompt_builder: any, runtime_options: any): (table?, string?
                 if is_current then
                     verdicts[msg] = is_current(msg, fingerprint) == true
                 else
-                    verdicts[msg] = msg.metadata.prefix_fingerprint == fingerprint
+                    verdicts[msg] = type(msg.metadata) == "table"
+                        and msg.metadata.prefix_fingerprint == fingerprint
                 end
             end
             return verdicts[msg]

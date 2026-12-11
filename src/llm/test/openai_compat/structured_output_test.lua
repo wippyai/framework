@@ -1085,9 +1085,10 @@ local function define_tests()
 
             it("sends string content when the context declares text_content string", function()
                 local sent: any = nil
+                local values = { api_key = "test-api-key", text_content = "string" }
                 structured_output_handler._ctx = {
-                    all = function() return { api_key = "test-api-key" } end,
-                    get = function() return "string" end
+                    all = function() return values end,
+                    get = function(key) return values[key] end
                 }
                 structured_output_handler._client._ctx = structured_output_handler._ctx
                 structured_output_handler._client._env = { get = function() return nil end }
@@ -1124,9 +1125,10 @@ local function define_tests()
 
             it("refuses a request whose context declares an unknown text_content", function()
                 local posted = false
+                local values = { api_key = "test-api-key", text_content = "plain" }
                 structured_output_handler._ctx = {
-                    all = function() return { api_key = "test-api-key" } end,
-                    get = function() return "plain" end
+                    all = function() return values end,
+                    get = function(key) return values[key] end
                 }
                 structured_output_handler._client._ctx = structured_output_handler._ctx
                 structured_output_handler._client._env = { get = function() return nil end }
@@ -1149,6 +1151,76 @@ local function define_tests()
                 test.eq(err:kind(), "Invalid")
                 test.contains(tostring(err:message()), "text_content")
                 test.is_false(posted)
+            end)
+
+            it("applies system_placement leading and rejects unknown system_placement or reasoning_replay", function()
+                local sent: any = nil
+                local values: any = { api_key = "test-api-key", text_content = "string", system_placement = "leading", reasoning_replay = "reasoning" }
+                structured_output_handler._ctx = {
+                    all = function() return values end,
+                    get = function(key) return values[key] end
+                }
+                structured_output_handler._client._ctx = structured_output_handler._ctx
+                structured_output_handler._client._env = { get = function() return nil end }
+                structured_output_handler._client._http_client = {
+                    post = function(_, options)
+                        sent = json.decode(tostring(options.body))
+                        return {
+                            status_code = 200,
+                            body = json.encode({ choices = {{ message = { content = '{"value":"x"}' }, finish_reason = "stop" }} }),
+                            headers = {}
+                        }
+                    end
+                }
+
+                local schema = {
+                    type = "object",
+                    properties = { value = { type = "string" } },
+                    required = { "value" },
+                    additionalProperties = false
+                }
+
+                local response = structured_output_handler.handler({
+                    model = "gemma-4-26b",
+                    messages = {
+                        { role = "system", content = "System A" },
+                        { role = "cache_marker" },
+                        { role = "system", content = "System B" },
+                        { role = "user", content = "Generate data" },
+                        { role = "function_call", function_call = { id = "t", name = "lookup", arguments = {} },
+                            metadata = { thinking = "Checking", thinking_kind = "text" } },
+                        { role = "function_result", function_call_id = "t", name = "lookup", content = "ok" }
+                    },
+                    schema = schema
+                })
+                test.is_true(response.success)
+                test.eq(#sent.messages, 4)
+                test.eq(sent.messages[3].reasoning, "Checking")
+                test.is_nil(sent.messages[3].reasoning_content)
+                test.eq(sent.messages[1].content, "System A\n\nSystem B")
+
+                sent = nil
+                values = { api_key = "test-api-key", system_placement = "bad" }
+                local bad_sp, sp_err = structured_output_handler.handler({
+                    model = "gemma-4-26b",
+                    messages = {{ role = "user", content = "Generate data" }},
+                    schema = schema
+                })
+                test.is_nil(bad_sp)
+                test.eq(sp_err:kind(), "Invalid")
+                test.contains(tostring(sp_err:message()), "system_placement")
+                test.is_nil(sent)
+
+                values = { api_key = "test-api-key", reasoning_replay = "bad" }
+                local bad_rr, rr_err = structured_output_handler.handler({
+                    model = "gemma-4-26b",
+                    messages = {{ role = "user", content = "Generate data" }},
+                    schema = schema
+                })
+                test.is_nil(bad_rr)
+                test.eq(rr_err:kind(), "Invalid")
+                test.contains(tostring(rr_err:message()), "reasoning_replay")
+                test.is_nil(sent)
             end)
         end)
 

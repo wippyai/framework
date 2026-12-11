@@ -907,6 +907,52 @@ local function define_tests()
                     test.is_nil(sent())
                 end
             end)
+
+            it("applies system_placement and reasoning_replay from driver context", function()
+                local sent = capture({
+                    api_key = "k",
+                    text_content = "string",
+                    system_placement = "leading",
+                    reasoning_replay = "reasoning_content"
+                })
+                local response = generate_handler.handler({
+                    model = "gemma-4-26b",
+                    messages = {
+                        { role = "system", content = "Primary" },
+                        { role = "cache_marker" },
+                        { role = "system", content = "Tools" },
+                        { role = "user", content = "Hi" },
+                        { role = "function_call", function_call = { id = "c1", name = "lookup", arguments = {} },
+                            metadata = { thinking = "Checking", thinking_kind = "text" } },
+                        { role = "function_result", name = "lookup", function_call_id = "c1", content = "ok" },
+                    }
+                })
+                test.is_true(response.success)
+                test.eq(sent().messages[1].role, "system")
+                test.eq(sent().messages[1].content, "Primary\n\nTools")
+                test.eq(sent().messages[3].role, "assistant")
+                test.eq(sent().messages[3].reasoning_content, "Checking")
+            end)
+
+            it("refuses a request whose context declares an unknown system_placement or reasoning_replay", function()
+                for _, invalid in ipairs({ "merge", true, 12 }) do
+                    local sent = capture({ api_key = "k", system_placement = invalid })
+                    local response, err = generate_handler.handler(args)
+                    test.is_nil(response)
+                    test.eq(err:kind(), "Invalid")
+                    test.contains(tostring(err:message()), "system_placement")
+                    test.is_nil(sent())
+                end
+
+                for _, invalid in ipairs({ "thinking", true, 12 }) do
+                    local sent = capture({ api_key = "k", reasoning_replay = invalid })
+                    local response, err = generate_handler.handler(args)
+                    test.is_nil(response)
+                    test.eq(err:kind(), "Invalid")
+                    test.contains(tostring(err:message()), "reasoning_replay")
+                    test.is_nil(sent())
+                end
+            end)
         end)
 
         describe("Stream fallback signals", function()

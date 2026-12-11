@@ -1616,6 +1616,21 @@ local function define_tests()
                         test.is_nil(assert(sent_answer(requests)).metadata.thinking_blocks)
                     end)
 
+                    it("treats legacy reasoning without metadata as stale", function()
+                        local answer = { role = prompt.ROLE.ASSISTANT, content = { prompt.text("Earlier answer") },
+                            reasoning_content = "old thought" }
+                        local builder = prompt.new({
+                            { role = prompt.ROLE.USER, content = { prompt.text("Earlier question") } },
+                            answer,
+                            { role = prompt.ROLE.USER, content = { prompt.text("New question") } },
+                        })
+                        local requests = {}
+                        agent._llm = recording_llm(requests)
+                        assert(agent.new(copy_spec()):step(builder, { drop_stale_thinking = true }))
+                        test.is_nil(assert(sent_answer(requests)).reasoning_content)
+                        test.eq(answer.reasoning_content, "old thought")
+                    end)
+
                     it("keeps blocks bound to the current prefix", function()
                         local fingerprint = current_fingerprint()
                         local builder = history({ thinking_blocks = blocks("kept"), prefix_fingerprint = fingerprint })
