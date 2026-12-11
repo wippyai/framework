@@ -385,7 +385,7 @@ Scripts are fetched in parallel and awaited before the Web Host bundle is import
 
 ### `GET /api/public/facade/config`
 
-Returns the full facade configuration as JSON (wippy-context-2.1 format). Used by `index.html` on load; see [Config Response](#config-response) below.
+Returns the full facade configuration as JSON (wippy-context-2.3 format). Used by `index.html` on load; see [Config Response](#config-response) below.
 
 ### `GET /api/public/facade/variables.css`
 
@@ -406,12 +406,12 @@ Returns an empty body (200 OK) when no variables are configured. Response has `C
 
 ## Config Response
 
-`GET /api/public/facade/config` returns (wippy-context-2.1 format):
+`GET /api/public/facade/config` returns (wippy-context-2.3 format):
 
 ```json
 {
   "facade_url": "https://web-host.wippy.ai/webcomponents-1.0.75",
-  "schema_url": "https://web-host.wippy.ai/webcomponents-1.0.75/schemas/wippy-context-2.1.json",
+  "schema_url": "https://web-host.wippy.ai/webcomponents-1.0.75/schemas/wippy-context-2.3.json",
   "iframe_origin": "https://web-host.wippy.ai",
   "iframe_url": "https://web-host.wippy.ai/webcomponents-1.0.75/iframe.html?waitForCustomConfig",
   "login_path": "/login.html",
@@ -456,7 +456,9 @@ fetch /api/public/facade/config
   → listen for 'authExpired' and 'error' events → redirect to login_path
 ```
 
-The backend returns `schema_url` for the resolved host policy mode: legacy uses `wippy-context-2.0.xsd`, and shared uses `wippy-context-2.1.json`. Both shells use this URL for `$schema`; older backends that omit it retain the legacy 2.0 fallback. The shells add `auth` from localStorage and an empty default `context`. All other fields pass through from the backend unchanged.
+The backend returns `schema_url` for the resolved host policy mode: legacy uses `wippy-context-2.0.xsd`, and shared uses `wippy-context-2.3.json`. Both shells use this URL for `$schema`; older backends that omit it retain the legacy 2.0 fallback. Web Host 1.0.72 and later read schema 2.3 with no warning. Web Host 1.0.71 and older log an "Older config schema" warning for 2.3 and use the configuration unchanged. The shells add `auth` from localStorage and an empty default `context`. All other fields pass through from the backend unchanged.
+
+The shell fetches the configuration once per page load. A change to a facade requirement, for example `attention`, takes effect after the user reloads the page.
 
 If any step fails (config fetch, CDN import, missing `initWippyApp`), the page shows a themed `<wippy-error>` screen with title and details. No external CSS is required — both `<wippy-loading>` and `<wippy-error>` are self-contained web components with Shadow DOM styles.
 

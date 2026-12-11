@@ -476,7 +476,7 @@ local function define_tests()
             end)
         end)
 
-        test.describe("config JSON structure (wippy-context-2.1)", function()
+        test.describe("config JSON structure (wippy-context-2.3)", function()
             test.it("forwards global attention config through both facade shells", function()
                 local source_fs, fs_err = fs.get('app.facade_test:source')
                 test.is_nil(fs_err)
