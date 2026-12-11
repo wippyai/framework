@@ -18,4 +18,4 @@
 - [ ] I did not edit `CHANGELOG.md`, `.release-please-manifest.json` or module versions
 - [ ] No stray `wippy.lock` or `wippy.lock.runtime.lock` changes are included
 - [ ] I reviewed every line of this change, including code written by an AI agent
-- [ ] I license this contribution under MPL-2.0 (no CLA is required today) [PENDING JD/JOHN: CLA decision]
+- [ ] Every commit is signed off (`git commit -s`) under the [DCO 1.1](https://github.com/wippyai/.github/blob/main/DCO.md), and I license this contribution under MPL-2.0

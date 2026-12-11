@@ -96,9 +96,14 @@ name rather than with `git add -A`.
 - PRs are usually squash-merged, so the PR title becomes the commit message.
 - Put the commands you ran and their results in the PR description.
 
-## License and CLA
+## License and DCO
 
 Every module in `src/` is licensed under the
-[Mozilla Public License 2.0](LICENSE). Contributions are accepted under the
-same license. There is no contributor license agreement for this repository
-today. [PENDING JD/JOHN: confirm whether wippyai repositories will require a CLA.]
+[Mozilla Public License 2.0](LICENSE).
+Contributions are accepted under the same license and the
+[Developer Certificate of Origin 1.1](https://github.com/wippyai/.github/blob/main/DCO.md). There is no CLA.
+
+- Every commit needs a `Signed-off-by` trailer (`git commit -s`) from the
+  person who certifies the DCO. The DCO check fails the pull request otherwise.
+- An agent must not add a `Signed-off-by` for a person. Leave the sign-off to
+  the person who reviewed the change and is submitting it.
