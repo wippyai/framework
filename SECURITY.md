@@ -6,7 +6,7 @@ Do not open a public issue, discussion or pull request for a security problem.
 
 Report it privately on GitHub: open this repository's **Security** tab and
 choose **Report a vulnerability**. If you cannot use GitHub, email
-[SECURITY CONTACT, pending JD].
+[team@spiralscout.com](mailto:team@spiralscout.com).
 
 Include:
 
