@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.20](https://github.com/wippyai/framework/compare/agent-v0.5.19...agent-v0.5.20) (2026-12-11)
+
+
+### Bug Fixes
+
+* **llm:** configure system placement and reasoning replay per route ([#339](https://github.com/wippyai/framework/issues/339)) ([f509c2e](https://github.com/wippyai/framework/commit/f509c2eed476631df98bfc1cd168a3129353da5a))
+
 ## [0.5.19](https://github.com/wippyai/framework/compare/agent-v0.5.18...agent-v0.5.19) (2026-12-10)
 
 
