@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.60](https://github.com/wippyai/framework/compare/facade-v0.6.59...facade-v0.6.60) (2026-12-11)
+
+
+### Bug Fixes
+
+* **facade:** send the wippy-context-2.3 schema URL ([#337](https://github.com/wippyai/framework/issues/337)) ([b3cf965](https://github.com/wippyai/framework/commit/b3cf965e5d076b0be33f1cc9b2a1475235c2e995))
+
 ## [0.6.59](https://github.com/wippyai/framework/compare/facade-v0.6.53...facade-v0.6.59) (2026-12-10)
 
 
