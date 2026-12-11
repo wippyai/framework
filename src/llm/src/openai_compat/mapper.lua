@@ -238,6 +238,42 @@ local function encode_arguments(arguments)
     return json.encode(arguments)
 end
 
+local function merge_system_message(target, incoming)
+    if type(target.content) == "string" and type(incoming.content) == "string" then
+        target.content = target.content .. "\n\n" .. incoming.content
+        return
+    end
+    if type(target.content) == "string" then
+        target.content = { { type = "text", text = target.content } }
+    end
+    if type(incoming.content) == "string" then
+        table.insert(target.content, { type = "text", text = incoming.content })
+    elseif type(incoming.content) == "table" then
+        for _, part in ipairs(incoming.content) do
+            table.insert(target.content, part)
+        end
+    end
+end
+
+local function extract_reasoning_content(msg)
+    if type(msg.reasoning_content) == "string" and msg.reasoning_content ~= "" then
+        return msg.reasoning_content
+    end
+    if type(msg.reasoning) == "string" and msg.reasoning ~= "" then
+        return msg.reasoning
+    end
+    local meta = msg.metadata
+    if type(meta) == "table"
+        and meta.stale_thinking ~= true
+        and meta.thinking_kind ~= "withheld"
+        and type(meta.thinking) == "string"
+        and meta.thinking ~= ""
+    then
+        return meta.thinking
+    end
+    return nil
+end
+
 -- options.text_content is the wire form of text-only system and user content:
 -- "parts" (default) sends a content part array, "string" sends its joined text.
 -- A message carrying a non-text part keeps its part array either way.
@@ -248,6 +284,13 @@ function openai_mapper.map_messages(contract_messages, options)
     local i = 1
     local is_claude = is_claude_model(options.model)
     local cache_positions = {}
+
+    local last_user_idx = 0
+    for idx, m in ipairs(contract_messages) do
+        if m.role == "user" then
+            last_user_idx = idx
+        end
+    end
 
     while i <= #contract_messages do
         local msg = contract_messages[i]
@@ -264,9 +307,23 @@ function openai_mapper.map_messages(contract_messages, options)
             -- Skip cache marker message (don't add to processed_messages)
             i = i + 1
         elseif msg.role == "user" or msg.role == "system" or msg.role == "developer" then
-            table.insert(processed_messages, map_text_message(msg, options.text_content))
+            local mapped = map_text_message(msg, options.text_content)
+            -- Coalesce consecutive leading system/developer messages into one leading
+            -- system turn so strict chat templates (e.g. Gemma, Llama, Qwen on vLLM)
+            -- never receive extra system turns after tool declarations, while preserving
+            -- mid-conversation positional notes and Claude cache_control part breakpoints.
+            if mapped.role == "system"
+                and not prompt.is_positional_note(msg)
+                and #processed_messages == 1
+                and processed_messages[1].role == "system"
+            then
+                merge_system_message(processed_messages[1], mapped)
+            else
+                table.insert(processed_messages, mapped)
+            end
             i = i + 1
         elseif msg.role == "assistant" then
+            local msg_idx = i
             -- Assistant messages - ALWAYS use simple string content for OpenRouter compatibility
             local assistant_msg = {
                 role = "assistant",
@@ -274,9 +331,11 @@ function openai_mapper.map_messages(contract_messages, options)
                 tool_calls = {}
             }
 
-            -- Preserve reasoning_details if present
-            if msg.reasoning_details then
-                assistant_msg.reasoning_details = msg.reasoning_details
+            -- Preserve OpenRouter reasoning_details from either top-level or metadata
+            local reasoning_details = msg.reasoning_details
+                or (type(msg.metadata) == "table" and msg.metadata.reasoning_details)
+            if reasoning_details then
+                assistant_msg.reasoning_details = reasoning_details
             end
 
             i = i + 1 -- Move to next message
@@ -342,6 +401,14 @@ function openai_mapper.map_messages(contract_messages, options)
             -- Remove tool_calls field if empty
             if #assistant_msg.tool_calls == 0 then
                 assistant_msg.tool_calls = nil
+            elseif not is_claude and not reasoning_details and msg_idx > last_user_idx then
+                -- Forward plain reasoning across interleaved tool calls within the active
+                -- user turn (vLLM, SGLang, DeepSeek, Gemma 4, Qwen 3) without affecting
+                -- OpenRouter reasoning_details, Claude models, or prior turns.
+                local reasoning = extract_reasoning_content(msg)
+                if reasoning then
+                    assistant_msg.reasoning_content = reasoning
+                end
             end
 
             -- A turn with no visible text and no call renders as nothing; a turn with

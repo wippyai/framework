@@ -648,6 +648,100 @@ local function define_tests()
                 test.eq(o1_content[1].text, "Be precise")
             end)
 
+            it("coalesces consecutive leading system and developer messages into one leading system message", function()
+                local messages = openai_mapper.map_messages({
+                    { role = "system", content = "Base instructions" },
+                    { role = "cache_marker", marker_id = "system_complete" },
+                    { role = "system", content = "Use tools." },
+                    { role = "developer", content = "Trait guidance." },
+                    { role = "user", content = "Run task" }
+                }, { model = "gemma-4-26b", text_content = "string" })
+
+                test.eq(#messages, 2)
+                test.eq(messages[1].role, "system")
+                test.eq(messages[1].content, "Base instructions\n\nUse tools.\n\nTrait guidance.")
+                test.eq(messages[2].role, "user")
+                test.eq(messages[2].content, "Run task")
+            end)
+
+            it("preserves Claude cache_control breakpoint when coalescing leading system messages in parts mode", function()
+                local messages = openai_mapper.map_messages({
+                    { role = "system", content = "Stable prefix" },
+                    { role = "cache_marker", marker_id = "system_complete" },
+                    { role = "system", content = "Dynamic tool instruction" },
+                    { role = "user", content = "Hello" }
+                }, { model = "anthropic/claude-sonnet" })
+
+                test.eq(#messages, 2)
+                test.eq(messages[1].role, "system")
+                local parts = messages[1].content :: any
+                test.eq(#parts, 2)
+                test.eq(parts[1].text, "Stable prefix")
+                test.eq(parts[1].cache_control.type, "ephemeral")
+                test.eq(parts[2].text, "Dynamic tool instruction")
+                test.is_nil(parts[2].cache_control)
+            end)
+
+            it("forwards reasoning_content on active-turn tool-calling assistant messages", function()
+                local messages = openai_mapper.map_messages({
+                    { role = "user", content = "First question" },
+                    { role = "assistant", content = "", metadata = { thinking = "Prior turn thought" } },
+                    { role = "function_call", function_call = { id = "call_old", name = "lookup", arguments = { q = "old" } } },
+                    { role = "function_result", name = "lookup", function_call_id = "call_old", content = "old_res" },
+                    { role = "assistant", content = "First answer", metadata = { thinking = "Final thought" } },
+                    { role = "user", content = "Second question" },
+                    { role = "assistant", content = "", metadata = { thinking = "Checking tool first" } },
+                    { role = "function_call", function_call = { id = "call_1", name = "lookup", arguments = { q = "a" } } },
+                    { role = "function_result", name = "lookup", function_call_id = "call_1", content = "res_a" },
+                }, { model = "gemma-4-26b", text_content = "string" })
+
+                -- Prior turn tool call omits reasoning_content
+                test.eq(messages[2].role, "assistant")
+                test.is_nil(messages[2].reasoning_content)
+                -- Final non-tool answer omits reasoning_content
+                test.eq(messages[4].role, "assistant")
+                test.is_nil(messages[4].reasoning_content)
+                -- Active turn tool call preserves reasoning_content
+                test.eq(messages[6].role, "assistant")
+                test.eq(messages[6].reasoning_content, "Checking tool first")
+            end)
+
+            it("omits reasoning_content for Claude, OpenRouter reasoning_details, stale, or withheld thinking", function()
+                local details = { { type = "reasoning.text", text = "OR detail" } }
+                local claude_msgs = openai_mapper.map_messages({
+                    { role = "user", content = "Hi" },
+                    { role = "assistant", content = "", metadata = { thinking = "Claude thought" } },
+                    { role = "function_call", function_call = { id = "c1", name = "t", arguments = {} } },
+                    { role = "function_result", name = "t", function_call_id = "c1", content = "ok" },
+                }, { model = "anthropic/claude-sonnet" })
+                test.is_nil(claude_msgs[2].reasoning_content)
+
+                local or_msgs = openai_mapper.map_messages({
+                    { role = "user", content = "Hi" },
+                    { role = "assistant", content = "", metadata = { thinking = "OR detail", reasoning_details = details } },
+                    { role = "function_call", function_call = { id = "c2", name = "t", arguments = {} } },
+                    { role = "function_result", name = "t", function_call_id = "c2", content = "ok" },
+                }, { model = "deepseek/deepseek-r1" })
+                test.eq(or_msgs[2].reasoning_details, details)
+                test.is_nil(or_msgs[2].reasoning_content)
+
+                local stale_msgs = openai_mapper.map_messages({
+                    { role = "user", content = "Hi" },
+                    { role = "assistant", content = "", metadata = { thinking = "Old", stale_thinking = true } },
+                    { role = "function_call", function_call = { id = "c3", name = "t", arguments = {} } },
+                    { role = "function_result", name = "t", function_call_id = "c3", content = "ok" },
+                }, { model = "gemma-4-26b" })
+                test.is_nil(stale_msgs[2].reasoning_content)
+
+                local withheld_msgs = openai_mapper.map_messages({
+                    { role = "user", content = "Hi" },
+                    { role = "assistant", content = "", metadata = { thinking = "Hidden", thinking_kind = "withheld" } },
+                    { role = "function_call", function_call = { id = "c4", name = "t", arguments = {} } },
+                    { role = "function_result", name = "t", function_call_id = "c4", content = "ok" },
+                }, { model = "gemma-4-26b" })
+                test.is_nil(withheld_msgs[2].reasoning_content)
+            end)
+
             it("should skip unknown message roles", function()
                 local contract_messages = {
                     {
@@ -680,12 +774,10 @@ local function define_tests()
                     } }
                 }, { text_content = "string" })
 
-                test.eq(#messages, 3)
+                test.eq(#messages, 2)
                 test.eq(messages[1].role, "system")
-                test.eq(messages[1].content, "Be brief")
-                test.eq(messages[2].role, "system")
-                test.eq(messages[2].content, "Use Lua")
-                test.eq(messages[3].content, "Hello world")
+                test.eq(messages[1].content, "Be brief\n\nUse Lua")
+                test.eq(messages[2].content, "Hello world")
             end)
 
             it("keeps content parts for a message that carries an image", function()
