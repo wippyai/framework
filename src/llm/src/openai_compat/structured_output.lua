@@ -111,11 +111,25 @@ function structured_output_handler.handler(contract_args)
         return nil, err:kind(output.ERROR_TYPE.INVALID_REQUEST):message(text_content_err):build()
     end
 
+    local system_placement, system_placement_err =
+        structured_output_handler._mapper.system_placement(structured_output_handler._ctx.get("system_placement"))
+    if system_placement_err then
+        return nil, err:kind(output.ERROR_TYPE.INVALID_REQUEST):message(system_placement_err):build()
+    end
+
+    local reasoning_replay, reasoning_replay_err =
+        structured_output_handler._mapper.reasoning_replay(structured_output_handler._ctx.get("reasoning_replay"))
+    if reasoning_replay_err then
+        return nil, err:kind(output.ERROR_TYPE.INVALID_REQUEST):message(reasoning_replay_err):build()
+    end
+
     local openai_payload = {
         model = contract_args.model,
         messages = structured_output_handler._mapper.map_messages(contract_args.messages, {
             model = contract_args.model,
-            text_content = text_content
+            text_content = text_content,
+            system_placement = system_placement,
+            reasoning_replay = reasoning_replay
         }),
         response_format = {
             type = "json_schema",

@@ -92,6 +92,30 @@ entries:
           A message carrying an image keeps its part array. An explicit unset value
           (false in the driver context) uses the default.
         default_value: parts
+      system_placement:
+        type: string
+        enum: [preserve, leading]
+        description: >-
+          How system and developer messages are placed on the wire: preserve (default)
+          keeps each message in position as system; leading hoists non-positional system
+          messages (and leading developer messages) into one leading system message and
+          renders positional notes and mid-conversation developer messages in user turns,
+          for strict chat templates (vLLM, Gemma, Qwen, Llama). An explicit false clears
+          an inherited value back to the default.
+        default_value: preserve
+      reasoning_replay:
+        type: string
+        enum: [none, reasoning_content, reasoning, reasoning_details]
+        description: >-
+          How prior assistant reasoning is replayed on outgoing messages: none (default)
+          omits all replay fields, including legacy top-level details.
+          reasoning_content or reasoning
+          replays active-turn plaintext reasoning on tool-calling assistant turns under
+          that field name (DeepSeek, SGLang, Qwen, Gemma, vLLM); reasoning_details
+          replays OpenRouter details verbatim, falling back to active tool-call
+          reasoning for non-Claude models when details are absent. An
+          explicit false clears an inherited value back to the default.
+        default_value: none
 
   # wippy.llm.openai_compat:embed
   - name: embed

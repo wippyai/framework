@@ -335,9 +335,9 @@ one: OpenAI moves developer messages into `instructions`, and Google filters too
 schemas, so equal fingerprints there are necessary but not sufficient for an
 identical prefix.
 
-The model is not part of the fingerprint. Switching models needs no stripping:
-the provider drops thinking blocks the target model cannot read, and some models
-read each other's blocks. The fingerprint covers only the system and tools
+The model is not part of the fingerprint. A host switching providers should
+use `thinking_is_current` to check provenance when reasoning replay is enabled.
+The fingerprint alone cannot establish that a destination accepts the old reasoning. The fingerprint covers only the system and tools
 prefix; edits to earlier messages are not detected by it.
 
 ### Stale thinking
@@ -346,9 +346,9 @@ The fingerprint is computed before the request, so the agent strips stale
 thinking blocks itself:
 
 1. The host stores `response.prefix_fingerprint` as `metadata.prefix_fingerprint`
-   on every row it persists from that step that carries `thinking_blocks` (the
-   assistant row; function call messages built through `add_function_call` carry
-   no metadata, so blocks for a tool round live on its assistant row). It stores
+   on every assistant or function call row carrying replayable reasoning. This
+   includes `thinking_blocks`, `reasoning_details` and plaintext `thinking`.
+   Rows without a matching fingerprint are stale by default. The host stores
    `response.metadata.content_positions` on the same row when present, which keeps
    a response that interleaves thinking, text and calls in its order on replay.
 2. On later steps the host passes `drop_stale_thinking = true`. Before the

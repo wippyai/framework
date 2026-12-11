@@ -41,6 +41,9 @@ type Message = {
     function_call_id: string?,
     is_error: boolean?,
     marker_id: string?,
+    reasoning_details: {any}?,
+    reasoning_content: string?,
+    reasoning: string?,
 }
 
 type PromptBuilder = {
@@ -215,9 +218,49 @@ function prompt.transparent_to_assistant_turn(msg: Message): boolean
 end
 
 local function carries_thinking(msg: Message): boolean
-    if not in_assistant_turn(msg) or type(msg.metadata) ~= "table" then return false end
+    if not in_assistant_turn(msg) then return false end
+    local row = msg
+    if (type(row.reasoning_details) == "table" and #row.reasoning_details > 0)
+        or (type(row.reasoning_content) == "string" and row.reasoning_content ~= "")
+        or (type(row.reasoning) == "string" and row.reasoning ~= "") then return true end
+    if type(msg.metadata) ~= "table" then return false end
     local blocks = msg.metadata.thinking_blocks
-    return type(blocks) == "table" and #blocks > 0
+    if type(blocks) == "table" and #blocks > 0 then return true end
+    local details = msg.metadata.reasoning_details
+    return (type(details) == "table" and #details > 0)
+        or (type(msg.metadata.thinking) == "string" and msg.metadata.thinking ~= "")
+end
+
+-- Index of the latest user message that started a new user turn, ignoring
+-- user messages (such as tool-result images or mid-round steering) that
+-- directly follow a function_result. Returns 0 when no such user message exists.
+function prompt.active_user_turn_start(messages: {any}): integer
+    local idx = #messages
+    while idx >= 1 do
+        local msg = messages[idx]
+        if msg.role == prompt.ROLE.USER then
+            local prev = idx - 1
+            while prev >= 1 do
+                local m = messages[prev]
+                if m.role == prompt.ROLE.USER
+                    or m.role == prompt.ROLE.DEVELOPER
+                    or prompt.is_positional_note(m)
+                    or prompt.transparent_to_assistant_turn(m)
+                then
+                    prev = prev - 1
+                else
+                    break
+                end
+            end
+            if prev < 1 or messages[prev].role ~= prompt.ROLE.FUNCTION_RESULT then
+                return idx
+            end
+            idx = prev
+        else
+            idx = idx - 1
+        end
+    end
+    return 0
 end
 
 -- A copy of a message with a rewritten metadata table, so message tables the
@@ -228,7 +271,7 @@ local function with_metadata(msg: Message, rewrite: (metadata: table) -> ()): Me
         (copy :: any)[key] = value
     end
     local metadata = {}
-    for key, value in pairs(msg.metadata :: table) do
+    for key, value in pairs((msg.metadata or {}) :: table) do
         metadata[key] = value
     end
     rewrite(metadata)
@@ -578,9 +621,18 @@ function prompt.new(messages: {Message}?)
         end
 
         for _, index in ipairs(stale) do
-            messages[index] = with_metadata(messages[index], function(metadata)
+            local stripped: any = with_metadata(messages[index], function(metadata)
                 metadata.thinking_blocks = nil
+                metadata.reasoning_details = nil
+                -- Keep display text for the host UI, but never replay it.
+                if type(metadata.thinking) == "string" and metadata.thinking ~= "" then
+                    metadata.stale_thinking = true
+                end
             end)
+            stripped.reasoning_details = nil
+            stripped.reasoning_content = nil
+            stripped.reasoning = nil
+            messages[index] = stripped
         end
         return self, nil
     end

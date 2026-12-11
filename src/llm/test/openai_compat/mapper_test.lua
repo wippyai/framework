@@ -669,6 +669,226 @@ local function define_tests()
             end)
         end)
 
+        describe("System placement", function()
+            it("resolves the system_placement a driver context declares", function()
+                test.eq(openai_mapper.system_placement(nil), "preserve")
+                test.eq(openai_mapper.system_placement(false), "preserve")
+                test.eq(openai_mapper.system_placement("preserve"), "preserve")
+                test.eq(openai_mapper.system_placement("leading"), "leading")
+
+                for _, invalid in ipairs({ "merge", true, 42 }) do
+                    local mode, err = openai_mapper.system_placement(invalid)
+                    test.is_nil(mode)
+                    test.contains(tostring(err), "system_placement must be preserve or leading")
+                end
+            end)
+
+            it("hoists non-positional system and leading developer into one leading system message", function()
+                local messages = openai_mapper.map_messages({
+                    { role = "system", content = "Base instructions" },
+                    { role = "cache_marker", marker_id = "system_complete" },
+                    { role = "system", content = "Use tools." },
+                    { role = "developer", content = "Trait guidance." },
+                    { role = "user", content = "Run task" },
+                    { role = "developer", content = "Remember preference", metadata = { preserve_position = true } },
+                    { role = "assistant", content = "" },
+                    { role = "function_call", function_call = { id = "c1", name = "lookup", arguments = { q = "x" } } },
+                    { role = "system", content = "Round rule" },
+                    { role = "function_result", name = "lookup", function_call_id = "c1", content = "ok" },
+                    { role = "system", content = "Positional reminder", metadata = { preserve_position = true } },
+                    { role = "system", content = "Late rule" },
+                }, { text_content = "string", system_placement = "leading" })
+
+                test.eq(#messages, 5)
+                test.eq(messages[1].role, "system")
+                test.eq(messages[1].content, "Base instructions\n\nUse tools.\n\nTrait guidance.\n\nRound rule\n\nLate rule")
+                test.eq(messages[2].role, "user")
+                test.eq(messages[2].content, "Run task\n\n<developer-instruction>Remember preference</developer-instruction>")
+                test.eq(messages[3].role, "assistant")
+                test.eq(messages[4].role, "tool")
+                test.eq(messages[5].role, "user")
+                test.eq(messages[5].content, "Positional reminder")
+            end)
+
+            it("does not merge non-positional system into a leading positional note", function()
+                local messages = openai_mapper.map_messages({
+                    { role = "system", content = "Positional first", metadata = { preserve_position = true } },
+                    { role = "system", content = "Global rule" },
+                    { role = "user", content = "Hi" },
+                }, { text_content = "string", system_placement = "leading" })
+
+                test.eq(#messages, 3)
+                test.eq(messages[1].role, "system")
+                test.eq(messages[1].content, "Global rule")
+                test.eq(messages[2].role, "user")
+                test.eq(messages[2].content, "Positional first")
+                test.eq(messages[3].role, "user")
+                test.eq(messages[3].content, "Hi")
+            end)
+
+            it("preserves Claude cache_control breakpoint on leading system in parts mode", function()
+                local messages = openai_mapper.map_messages({
+                    { role = "system", content = "Stable prefix" },
+                    { role = "cache_marker", marker_id = "system_complete" },
+                    { role = "system", content = "Dynamic tool instruction" },
+                    { role = "user", content = "Hello" }
+                }, { model = "anthropic/claude-sonnet", system_placement = "leading" })
+
+                test.eq(#messages, 2)
+                test.eq(messages[1].role, "system")
+                local parts = messages[1].content :: any
+                test.eq(#parts, 2)
+                test.eq(parts[1].text, "Stable prefix")
+                test.eq(parts[1].cache_control.type, "ephemeral")
+                test.eq(parts[2].text, "Dynamic tool instruction")
+                test.is_nil(parts[2].cache_control)
+            end)
+        end)
+
+        describe("Reasoning replay", function()
+            it("resolves the reasoning_replay a driver context declares", function()
+                test.eq(openai_mapper.reasoning_replay(nil), "none")
+                test.eq(openai_mapper.reasoning_replay(false), "none")
+                test.eq(openai_mapper.reasoning_replay("none"), "none")
+                test.eq(openai_mapper.reasoning_replay("reasoning_content"), "reasoning_content")
+                test.eq(openai_mapper.reasoning_replay("reasoning"), "reasoning")
+                test.eq(openai_mapper.reasoning_replay("reasoning_details"), "reasoning_details")
+
+                for _, invalid in ipairs({ "thinking", true, 7 }) do
+                    local mode, err = openai_mapper.reasoning_replay(invalid)
+                    test.is_nil(mode)
+                    test.contains(tostring(err), "reasoning_replay must be")
+                end
+            end)
+
+            it("omits all replay fields by default, including legacy top-level details", function()
+                local details = { { type = "reasoning.text", text = "OR detail" } }
+                local messages = openai_mapper.map_messages({
+                    { role = "user", content = "Question" },
+                    { role = "assistant", content = "", metadata = { thinking = "Plain", thinking_kind = "text", reasoning_details = details } },
+                    { role = "function_call", function_call = { id = "c1", name = "lookup", arguments = {} } },
+                    { role = "function_result", name = "lookup", function_call_id = "c1", content = "ok" },
+                }, { model = "gpt-5" })
+
+                test.is_nil(messages[2].reasoning_content)
+                test.is_nil(messages[2].reasoning)
+                test.is_nil(messages[2].reasoning_details)
+
+                local legacy = openai_mapper.map_messages({
+                    { role = "user", content = "Question" },
+                    { role = "assistant", content = "Answer", reasoning_details = details },
+                })
+                test.is_nil(legacy[2].reasoning_details)
+            end)
+
+            it("replays reasoning_content and reasoning on active-turn tool calls including standalone function_call and tool images", function()
+                local conversation = {
+                    { role = "user", content = "First question" },
+                    { role = "function_call", function_call = { id = "call_old", name = "lookup", arguments = { q = "old" } },
+                        metadata = { thinking = "Prior turn thought", thinking_kind = "text" } },
+                    { role = "function_result", name = "lookup", function_call_id = "call_old", content = "old_res" },
+                    { role = "assistant", content = "First answer", metadata = { thinking = "Final thought", thinking_kind = "text" } },
+                    { role = "user", content = "Second question" },
+                    { role = "assistant", content = "", metadata = { thinking = "Checking tool first", thinking_kind = "text" } },
+                    { role = "function_call", function_call = { id = "call_1", name = "lookup", arguments = { q = "a" } } },
+                    { role = "function_result", name = "lookup", function_call_id = "call_1", content = "res_a" },
+                    -- Tool-result image user message directly after function_result stays in the active user turn
+                    { role = "user", content = { { type = "image", source = { type = "url", url = "https://example.com/a.png" } } } },
+                    -- Standalone function_call without preceding assistant row
+                    { role = "function_call", function_call = { id = "call_2", name = "inspect", arguments = { q = "b" } },
+                        metadata = { thinking = "Inspecting image", thinking_kind = "text" } },
+                    { role = "function_result", name = "inspect", function_call_id = "call_2", content = "res_b" },
+                }
+
+                for _, field in ipairs({ "reasoning_content", "reasoning" }) do
+                    local messages = openai_mapper.map_messages(conversation, {
+                        model = "gemma-4-26b",
+                        text_content = "string",
+                        reasoning_replay = field
+                    })
+
+                    -- Prior turn tool call omits reasoning
+                    test.eq(messages[2].role, "assistant")
+                    test.is_nil(messages[2].reasoning)
+                    test.is_nil(messages[2].reasoning_content)
+                    -- Final non-tool answer omits reasoning
+                    test.eq(messages[4].role, "assistant")
+                    test.is_nil(messages[4].reasoning)
+                    test.is_nil(messages[4].reasoning_content)
+                    -- First active-turn tool call keeps reasoning across trailing tool-image user message
+                    test.eq(messages[6].role, "assistant")
+                    test.eq(messages[6].reasoning, field == "reasoning" and "Checking tool first" or nil)
+                    test.eq(messages[6].reasoning_content, field == "reasoning_content" and "Checking tool first" or nil)
+                    -- Standalone active-turn function_call keeps reasoning
+                    test.eq(messages[9].role, "assistant")
+                    test.eq(messages[9].reasoning, field == "reasoning" and "Inspecting image" or nil)
+                    test.eq(messages[9].reasoning_content, field == "reasoning_content" and "Inspecting image" or nil)
+                end
+            end)
+
+            it("skips summary, progress, withheld, and stale thinking in plaintext replay and never leaks reasoning_details", function()
+                local details = { { type = "reasoning.summary", summary = "Summary" } }
+                for _, meta in ipairs({
+                    { thinking = "Claude summary", thinking_kind = "summary" },
+                    { thinking = "Progress update", thinking_kind = "progress" },
+                    { thinking = "Hidden", thinking_kind = "withheld" },
+                    { thinking = "Old", thinking_kind = "text", stale_thinking = true },
+                    { thinking = "Legacy blocks", thinking_blocks = { { type = "thinking", thinking = "Legacy blocks", signature = "s" } } },
+                    { thinking = "OR summary", thinking_kind = "summary", reasoning_details = details },
+                }) do
+                    local messages = openai_mapper.map_messages({
+                        { role = "user", content = "Hi" },
+                        { role = "assistant", content = "", metadata = meta },
+                        { role = "function_call", function_call = { id = "c1", name = "t", arguments = {} } },
+                        { role = "function_result", name = "t", function_call_id = "c1", content = "ok" },
+                    }, { model = "gemma-4-26b", reasoning_replay = "reasoning_content" })
+                    test.is_nil(messages[2].reasoning_content)
+                    test.is_nil(messages[2].reasoning_details)
+                end
+            end)
+
+            it("keeps standalone calls adjacent to results when instructions intervene", function()
+                local messages = openai_mapper.map_messages({
+                    { role = "user", content = "Question" },
+                    { role = "function_call", function_call = { id = "a", name = "find", arguments = {} },
+                        metadata = { thinking_kind = "text", thinking = "Inspect" } },
+                    { role = "developer", content = "Check result" },
+                    { role = "function_result", function_call_id = "a", content = "found" },
+                }, { model = "openrouter/custom", text_content = "string",
+                     system_placement = "leading", reasoning_replay = "reasoning_details" })
+                test.eq(messages[2].reasoning, "Inspect")
+                test.eq(messages[3].role, "tool")
+                test.eq(messages[4].role, "user")
+            end)
+
+            it("never uses untyped display text or replays a summary alias", function()
+                local messages = openai_mapper.map_messages({
+                    { role = "user", content = "Question" },
+                    { role = "assistant", content = "", reasoning = "Summary", metadata = { thinking_kind = "summary" } },
+                    { role = "function_call", function_call = { id = "a", name = "find", arguments = {} },
+                        metadata = { thinking = "UI text" } },
+                }, { reasoning_replay = "reasoning" })
+                test.is_nil(messages[2].reasoning)
+            end)
+
+            it("replays reasoning_details from metadata on assistant and standalone function_call when non-stale", function()
+                local details = { { type = "reasoning.encrypted", data = "enc-1" } }
+                local messages = openai_mapper.map_messages({
+                    { role = "user", content = "Hi" },
+                    { role = "function_call", function_call = { id = "c1", name = "t", arguments = {} },
+                        metadata = { reasoning_details = details } },
+                    { role = "function_result", name = "t", function_call_id = "c1", content = "ok" },
+                    { role = "assistant", content = "", metadata = { reasoning_details = details, stale_thinking = true } },
+                    { role = "function_call", function_call = { id = "c2", name = "t", arguments = {} } },
+                    { role = "function_result", name = "t", function_call_id = "c2", content = "ok" },
+                }, { model = "anthropic/claude-sonnet", reasoning_replay = "reasoning_details" })
+
+                test.eq(messages[2].reasoning_details, details)
+                test.is_nil(messages[2].reasoning_content)
+                test.is_nil(messages[4].reasoning_details)
+            end)
+        end)
+
         describe("String text content", function()
             it("sends text-only system, developer and user content as one string", function()
                 local messages = openai_mapper.map_messages({

@@ -200,6 +200,37 @@ The OpenAI-compatible driver returns a response's reasoning text in `metadata.th
 
 The OpenAI-compatible driver sends system and user content as a content part array. An endpoint that accepts only string content takes the driver option `text_content: string`, set on the provider entry's `driver.options` or the route's options: a message whose every part is text is sent as its joined text, and a message carrying an image keeps its part array. Assistant and tool content is a string either way. An omitted option or an explicit `false` in the driver context uses the default `parts` format. Other values outside `parts` and `string` fail with `invalid_request` before HTTP. String content carries no `cache_control`, so a cache marker after such a message sets no breakpoint.
 
+### OpenAI-compatible system placement and reasoning replay
+
+Set these options on each provider's `driver.options` or the selected route. Both
+generation and structured output read the same options. Omission or explicit
+`false` uses the default. Invalid values fail before HTTP.
+
+| Endpoint contract | `system_placement` | `reasoning_replay` |
+| --- | --- | --- |
+| Strict Chat Completions (default) | `preserve` | `none` |
+| Single system turn and native vLLM reasoning | `leading` | `reasoning` |
+| Single system turn and a template reading reasoning_content | `leading` | `reasoning_content` |
+| OpenRouter with opaque details | `preserve` | `reasoning_details` |
+
+`preserve` keeps each system and developer message in place as a system message.
+`leading` collects non-positional system messages and leading developer messages
+in one initial system message, including instructions between a call and its
+result. Positional notes and later developer instructions stay in user turns.
+Developer text is wrapped in `<developer-instruction>`.
+
+`none` omits all reasoning fields, including legacy top-level details. Routes
+that previously relied on those details must opt into `reasoning_details`.
+This mode preserves non-stale detail arrays verbatim. For non-Claude models
+without details it falls back to `reasoning` on active tool calls.
+
+The two plaintext modes replay only the current user turn's tool calls. They
+accept explicit wire fields or `metadata.thinking` with `thinking_kind: text`.
+Stale reasoning, summaries, progress and withheld blocks are excluded.
+Tool-result images or steering following a result keep the round active.
+A serving template can independently filter reasoning after a later user
+message. Check the rendered prompt when enabling replay on that route.
+
 ### Thinking block binding
 
 Claude and Bedrock store each response's `thinking` blocks as `{ type, thinking, signature }` and `redacted_thinking` blocks as `{ type, data }` in `metadata.thinking_blocks`, in response order (Bedrock: replayed as `reasoningContent.reasoningText` and `reasoningContent.redactedContent`). A response that is thinking, then at most one text block, then tool calls replays in that order with no record. Any other response, such as thinking between text and tool calls, also carries `metadata.content_positions` and a `position` on each thinking block; a host that stores `content_positions` next to `thinking_blocks` on the assistant row (or the first function call row of the response when it has no text) gets the response order back, with each visible text block separate, as long as the calls of that response are consecutive function call rows, which consolidate into one assistant turn. A function result between those rows splits the turn, and the order is then not rebuilt across the split. Each emitted assistant turn drops trailing thinking, including turns assembled from rows without positions. Whitespace-only text blocks of a recorded response are not rendered: the API compares neither those nor the outer whitespace of a text block, so leaving them out changes no prefix. Rows without `content_positions`, including every row stored before it existed, replay as all the thinking blocks of the row, then its text as one block, then its calls; so do rows whose text, apart from outer whitespace, no longer equals the recorded text. A recorded call the conversation no longer holds leaves the layout, and the thinking behind the last remaining text or call is not replayed: it led to that call, and an assistant turn cannot end in it. `thinking.discard_calls` applies the same rule to a response's metadata for a caller that discards its calls. Positions never reach the wire, and other drivers ignore them. Claude replays each block unchanged except for fields an earlier stored shape carried that its type does not accept (`data` on `thinking`, `thinking` and `signature` on `redacted_thinking`). A Claude thinking block is bound to the conversation that produced it: the top-level system prompt, the tools, and every earlier message. After an agent handoff, a prompt or tool change, or a history edit, models that enforce the check reject a request that replays such a block with a 400.

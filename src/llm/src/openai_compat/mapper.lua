@@ -192,6 +192,13 @@ end
 -- MESSAGE MAPPING FUNCTIONS
 
 local TEXT_CONTENT_FORMS = { parts = true, string = true }
+local SYSTEM_PLACEMENTS = { preserve = true, leading = true }
+local REASONING_REPLAYS = {
+    none = true,
+    reasoning_content = true,
+    reasoning = true,
+    reasoning_details = true,
+}
 
 -- A false context value explicitly clears an inherited driver option.
 -- Use the default wire form in both cleared and absent contexts.
@@ -201,6 +208,22 @@ function openai_mapper.text_content(form: any): (string?, string?)
         return nil, "text_content must be parts or string"
     end
     return form, nil
+end
+
+function openai_mapper.system_placement(mode: any): (string?, string?)
+    if mode == nil or mode == false then return "preserve", nil end
+    if type(mode) ~= "string" or not SYSTEM_PLACEMENTS[mode] then
+        return nil, "system_placement must be preserve or leading"
+    end
+    return mode, nil
+end
+
+function openai_mapper.reasoning_replay(mode: any): (string?, string?)
+    if mode == nil or mode == false then return "none", nil end
+    if type(mode) ~= "string" or not REASONING_REPLAYS[mode] then
+        return nil, "reasoning_replay must be none, reasoning_content, reasoning, or reasoning_details"
+    end
+    return mode, nil
 end
 
 -- The text of a content part array whose every part is text; nil when a part is not.
@@ -232,54 +255,202 @@ local function map_text_message(msg, text_content)
     }
 end
 
+local function map_user_note(msg, text_content)
+    local is_developer = msg.role == "developer"
+    local parts = {}
+    if type(msg.content) == "string" then
+        if msg.content ~= "" then
+            local text = is_developer and prompt.developer_instruction(msg.content) or msg.content
+            table.insert(parts, { type = "text", text = text })
+        end
+    elseif type(msg.content) == "table" then
+        for _, part in ipairs(normalize_content(msg.content)) do
+            if part.type == "text" then
+                if part.text and part.text ~= "" then
+                    local text = is_developer and prompt.developer_instruction(part.text) or part.text
+                    table.insert(parts, { type = "text", text = text })
+                end
+            else
+                table.insert(parts, part)
+            end
+        end
+    end
+    if #parts == 0 then
+        return nil
+    end
+    return {
+        role = "user",
+        content = text_content == "string" and text_only(parts) or parts
+    }
+end
+
 local function encode_arguments(arguments)
     if type(arguments) ~= "table" then return tostring(arguments) end
     if next(arguments) == nil then return "{}" end
     return json.encode(arguments)
 end
 
+local function merge_message_content(target, incoming)
+    if type(target.content) == "string" and type(incoming.content) == "string" then
+        target.content = target.content .. "\n\n" .. incoming.content
+        return
+    end
+    if type(target.content) == "string" then
+        target.content = { { type = "text", text = target.content } }
+    end
+    if type(incoming.content) == "string" then
+        table.insert(target.content, { type = "text", text = incoming.content })
+    elseif type(incoming.content) == "table" then
+        for _, part in ipairs(incoming.content) do
+            table.insert(target.content, part)
+        end
+    end
+end
+
+local function is_stale_thinking(msg): boolean
+    return type(msg) == "table" and type(msg.metadata) == "table" and msg.metadata.stale_thinking == true
+end
+
+local function extract_reasoning_details(rows)
+    for _, row in ipairs(rows) do
+        if type(row) == "table" and not is_stale_thinking(row) then
+            if type(row.reasoning_details) == "table" and #row.reasoning_details > 0 then
+                return row.reasoning_details
+            end
+            if type(row.metadata) == "table"
+                and type(row.metadata.reasoning_details) == "table"
+                and #row.metadata.reasoning_details > 0
+            then
+                return row.metadata.reasoning_details
+            end
+        end
+    end
+    return nil
+end
+
+local function extract_plain_reasoning(rows): string?
+    for _, row in ipairs(rows) do
+        if type(row) == "table" and not is_stale_thinking(row) then
+            local meta = type(row.metadata) == "table" and row.metadata or {}
+            -- Never reinterpret provider summaries, display-only progress or signed blocks.
+            if (meta.thinking_kind == nil or meta.thinking_kind == "text")
+                and not meta.thinking_blocks and not meta.reasoning_details and not row.reasoning_details then
+                local text = openai_mapper.reasoning_text(row)
+                if text then return text end
+                if meta.thinking_kind == "text" and type(meta.thinking) == "string" and meta.thinking ~= "" then
+                    return meta.thinking
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function attach_reasoning(assistant, rows, active, mode, is_claude)
+    if mode == "none" then return end
+    if mode == "reasoning_details" then
+        local details = extract_reasoning_details(rows)
+        if details then
+            assistant.reasoning_details = details
+            return
+        end
+        if is_claude then return end
+        mode = "reasoning"
+    end
+    if active and assistant.tool_calls and (mode == "reasoning" or mode == "reasoning_content") then
+        assistant[mode] = extract_plain_reasoning(rows)
+    end
+end
+
 -- options.text_content is the wire form of text-only system and user content:
 -- "parts" (default) sends a content part array, "string" sends its joined text.
--- A message carrying a non-text part keeps its part array either way.
-function openai_mapper.map_messages(contract_messages, options)
+-- options.system_placement controls system/developer placement ("preserve" or "leading").
+-- options.reasoning_replay controls outgoing assistant reasoning ("none", "reasoning_content",
+-- "reasoning", or "reasoning_details").
+function openai_mapper.map_messages(contract_messages, options): {any}
     options = options or {}
     contract_messages = prompt.without_blank_text(contract_messages)
     local processed_messages: {any} = {}
     local i = 1
     local is_claude = is_claude_model(options.model)
+    local leading_system_mode = options.system_placement == "leading"
+    local replay_mode = options.reasoning_replay or "none"
+    local active_turn_start = replay_mode ~= "none"
+        and prompt.active_user_turn_start(contract_messages) or 0
     local cache_positions = {}
+    local leading_system = nil
+    local in_system_phase = true
+
+    local function hoist_system(msg)
+        local mapped = map_text_message(msg, options.text_content)
+        if leading_system then
+            merge_message_content(leading_system, mapped)
+        else
+            leading_system = mapped
+        end
+    end
+
+    local function emit_user_note(msg)
+        local note = map_user_note(msg, options.text_content)
+        if not note then return end
+        local last = processed_messages[#processed_messages]
+        if last and last.role == "user" then
+            merge_message_content(last, note)
+        else
+            table.insert(processed_messages, note)
+        end
+    end
 
     while i <= #contract_messages do
         local msg = contract_messages[i]
         if msg.role == "cache_marker" then
             -- A marker after a string tool result cannot be represented as a
             -- content-part breakpoint without changing the provider payload.
-            if is_claude and #processed_messages > 0 then
-                local last_message = processed_messages[#processed_messages]
-                local part = last_cacheable_text_part(last_message)
-                if part then
-                    cache_positions[#cache_positions + 1] = { message = last_message, part = part }
+            if is_claude then
+                local target_message = nil
+                if leading_system_mode and in_system_phase and leading_system then
+                    target_message = leading_system
+                elseif #processed_messages > 0 then
+                    target_message = processed_messages[#processed_messages]
+                end
+                if target_message then
+                    local part = last_cacheable_text_part(target_message)
+                    if part then
+                        cache_positions[#cache_positions + 1] = { message = target_message, part = part }
+                    end
                 end
             end
             -- Skip cache marker message (don't add to processed_messages)
             i = i + 1
         elseif msg.role == "user" or msg.role == "system" or msg.role == "developer" then
-            table.insert(processed_messages, map_text_message(msg, options.text_content))
+            if leading_system_mode then
+                if msg.role == "system" and not prompt.is_positional_note(msg) then
+                    hoist_system(msg)
+                elseif msg.role == "developer" and in_system_phase and not prompt.is_positional_note(msg) then
+                    hoist_system(msg)
+                elseif msg.role == "system" or msg.role == "developer" then
+                    in_system_phase = false
+                    emit_user_note(msg)
+                else
+                    in_system_phase = false
+                    table.insert(processed_messages, map_text_message(msg, options.text_content))
+                end
+            else
+                table.insert(processed_messages, map_text_message(msg, options.text_content))
+            end
             i = i + 1
-        elseif msg.role == "assistant" then
+        elseif msg.role == "assistant" or (msg.role == "function_call" and msg.function_call and msg.function_call.id) then
+            local standalone = msg.role == "function_call"
+            in_system_phase = false
+            local turn_start_idx = i
             -- Assistant messages - ALWAYS use simple string content for OpenRouter compatibility
             local assistant_msg = {
                 role = "assistant",
-                content = openai_mapper.standardize_content(msg.content), -- Simple string only
+                content = standalone and "" or openai_mapper.standardize_content(msg.content),
                 tool_calls = {}
             }
 
-            -- Preserve reasoning_details if present
-            if msg.reasoning_details then
-                assistant_msg.reasoning_details = msg.reasoning_details
-            end
-
-            i = i + 1 -- Move to next message
+            if not standalone then i = i + 1 end
 
             -- Collect ALL function_calls and function_results that belong to this assistant message
             -- The prompt builder interleaves them: call_A, result_A, call_B, result_B
@@ -294,6 +465,8 @@ function openai_mapper.map_messages(contract_messages, options)
                 local current_msg = contract_messages[j]
 
                 if current_msg.role == "function_call" and current_msg.function_call and current_msg.function_call.id then
+                    -- A standalone call after completed results starts another assistant turn.
+                    if standalone and open_calls == 0 and #function_results_found > 0 then break end
                     table.insert(function_calls_found, current_msg)
                     if not answered[current_msg.function_call.id] then
                         open_calls = open_calls + 1
@@ -318,7 +491,11 @@ function openai_mapper.map_messages(contract_messages, options)
                     -- the next round, and this message stays in place between them.
                     break
                 elseif current_msg.role == "system" or current_msg.role == "developer" then
-                    table.insert(deferred_messages, map_text_message(current_msg, options.text_content))
+                    if leading_system_mode and current_msg.role == "system" and not prompt.is_positional_note(current_msg) then
+                        hoist_system(current_msg)
+                    else
+                        table.insert(deferred_messages, current_msg)
+                    end
                     scan_end = j
                 end
                 if open_calls == 0 and #deferred_messages > 0 then break end
@@ -343,6 +520,9 @@ function openai_mapper.map_messages(contract_messages, options)
             if #assistant_msg.tool_calls == 0 then
                 assistant_msg.tool_calls = nil
             end
+
+            if not standalone then table.insert(function_calls_found, 1, msg) end
+            attach_reasoning(assistant_msg, function_calls_found, turn_start_idx > active_turn_start, replay_mode, is_claude)
 
             -- A turn with no visible text and no call renders as nothing; a turn with
             -- calls and no visible text sends the empty content its calls need.
@@ -381,12 +561,17 @@ function openai_mapper.map_messages(contract_messages, options)
                 table.insert(processed_messages, tool_msg)
             end
             for _, deferred in ipairs(deferred_messages) do
-                table.insert(processed_messages, deferred)
+                if leading_system_mode then
+                    emit_user_note(deferred)
+                else
+                    table.insert(processed_messages, map_text_message(deferred, options.text_content))
+                end
             end
 
             -- Advance past all scanned messages
             i = scan_end + 1
         elseif msg.role == "function_result" then
+            in_system_phase = false
             -- Convert function results to tool messages - use simple string content
             local tool_content = ""
 
@@ -420,46 +605,14 @@ function openai_mapper.map_messages(contract_messages, options)
 
             table.insert(processed_messages, tool_msg)
             i = i + 1
-        elseif msg.role == "function_call" then
-            -- Standalone function_calls without preceding assistant message
-            if not msg.function_call or not msg.function_call.id then
-                -- Skip function_calls without proper id
-                i = i + 1
-            else
-                -- Create a synthetic assistant message and collect consecutive function_calls
-                local assistant_msg = {
-                    role = "assistant",
-                    content = "",
-                    tool_calls = {}
-                }
-
-                while i <= #contract_messages do
-                    local current = contract_messages[i]
-                    if current.role == "function_call" and current.function_call and current.function_call.id then
-                        local arguments = current.function_call.arguments
-                        table.insert(assistant_msg.tool_calls, {
-                            id = current.function_call.id,
-                            type = "function",
-                            ["function"] = {
-                                name = current.function_call.name,
-                                arguments = encode_arguments(arguments)
-                            }
-                        })
-                        i = i + 1
-                    elseif current.role == "function_call" then
-                        -- function_call without id, skip
-                        i = i + 1
-                    else
-                        break
-                    end
-                end
-
-                table.insert(processed_messages, assistant_msg)
-            end
         else
             -- Skip unknown message types
             i = i + 1
         end
+    end
+
+    if leading_system then
+        table.insert(processed_messages, 1, leading_system)
     end
     if #cache_positions > 0 then
         local unique = {}
