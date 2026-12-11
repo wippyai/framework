@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.33](https://github.com/wippyai/framework/compare/llm-v0.5.32...llm-v0.5.33) (2026-12-11)
+
+
+### Bug Fixes
+
+* **llm:** configure system placement and reasoning replay per route ([#339](https://github.com/wippyai/framework/issues/339)) ([f509c2e](https://github.com/wippyai/framework/commit/f509c2eed476631df98bfc1cd168a3129353da5a))
+
 ## [0.5.32](https://github.com/wippyai/framework/compare/llm-v0.5.31...llm-v0.5.32) (2026-12-10)
 
 
