@@ -456,7 +456,7 @@ fetch /api/public/facade/config
   → listen for 'authExpired' and 'error' events → redirect to login_path
 ```
 
-The backend returns `schema_url` for the resolved host policy mode: legacy uses `wippy-context-2.0.xsd`, and shared uses `wippy-context-2.3.json`. Both shells use this URL for `$schema`; older backends that omit it retain the legacy 2.0 fallback. Web Host 1.0.70 and later read schema 2.3 with no warning. An older Host logs an "Older config schema" warning for 2.3 and uses the configuration unchanged. The shells add `auth` from localStorage and an empty default `context`. All other fields pass through from the backend unchanged.
+The backend returns `schema_url` for the resolved host policy mode: legacy uses `wippy-context-2.0.xsd`, and shared uses `wippy-context-2.3.json`. Both shells use this URL for `$schema`; older backends that omit it retain the legacy 2.0 fallback. Web Host 1.0.72 and later read schema 2.3 with no warning. Web Host 1.0.71 and older log an "Older config schema" warning for 2.3 and use the configuration unchanged. The shells add `auth` from localStorage and an empty default `context`. All other fields pass through from the backend unchanged.
 
 The shell fetches the configuration once per page load. A change to a facade requirement, for example `attention`, takes effect after the user reloads the page.
 
