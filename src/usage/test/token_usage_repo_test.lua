@@ -376,6 +376,64 @@ local function define_tests()
             test.is_nil(by_time[1].bucket_key)
         end)
 
+        it("keeps the inclusive end in the last bucket and excludes later writes", function()
+            local start = 1735722723
+            local finish = start + 3600
+            for i, stamp in ipairs({start, finish, finish + 1}) do
+                local record, err = token_usage_repo.create(test_data.user_id, test_data.model_id, i, 0, {
+                    timestamp = stamp,
+                    cache_write_tokens = i,
+                    cache_write_by_ttl = { ["5m"] = i },
+                })
+                test.is_nil(err)
+                table.insert(created_records, record.usage_id)
+            end
+
+            local buckets, err = token_usage_repo.get_usage_by_time(start, finish, token_usage_repo.INTERVAL.HOUR)
+            test.is_nil(err)
+            test.eq(#buckets, 2)
+            test.eq(buckets[1].total_tokens, 1)
+            test.eq(buckets[2].request_count, 1)
+            test.eq(buckets[2].total_tokens, 2)
+            test.eq(buckets[2].cache_write_by_ttl["5m"], 2)
+
+            local partial, partial_err = token_usage_repo.get_usage_by_time(start, finish - 1, token_usage_repo.INTERVAL.DAY)
+            test.is_nil(partial_err)
+            test.eq(#partial, 1)
+            test.eq(partial[1].total_tokens, 1)
+            test.eq(partial[1].cache_write_by_ttl["5m"], 1)
+        end)
+
+        it("orders grouped reports by the sum across requests and token categories", function()
+            local stamp = 1736327523
+            for _, row in ipairs({
+                { test_data.user_id, test_data.model_id, 10, 0, 0 },
+                { test_data.user_id, test_data.model_id, 0, 40, 20 },
+                { test_data.user_id2, test_data.model_id2, 65, 0, 0 },
+            }) do
+                local record, err = token_usage_repo.create(row[1], row[2], row[3], row[4], {
+                    timestamp = stamp,
+                    thinking_tokens = row[5],
+                })
+                test.is_nil(err)
+                table.insert(created_records, record.usage_id)
+            end
+
+            local models, model_err = token_usage_repo.get_usage_by_model(stamp, stamp)
+            test.is_nil(model_err)
+            test.eq(#models, 2)
+            test.eq(models[1].model_id, test_data.model_id)
+            test.eq(models[1].total_tokens, 70)
+            test.eq(models[2].total_tokens, 65)
+
+            local users, user_err = token_usage_repo.get_usage_by_user(stamp, stamp)
+            test.is_nil(user_err)
+            test.eq(#users, 2)
+            test.eq(users[1].user_id, test_data.user_id)
+            test.eq(users[1].total_tokens, 70)
+            test.eq(users[2].total_tokens, 65)
+        end)
+
         it("should handle validation errors", function()
             -- Missing user_id
             local record, err = token_usage_repo.create(nil, test_data.model_id, 100, 50)
