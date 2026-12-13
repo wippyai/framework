@@ -6,8 +6,8 @@
 local treesitter = require("treesitter")
 
 -- Create parser explicitly
-local parser = treesitter.parser()
-parser:set_language("go")
+local parser = assert(treesitter.parser())
+assert(parser:set_language("go"))
 local tree = parser:parse(code)
 
 -- Or use shorthand parse
@@ -114,8 +114,8 @@ local query, err = treesitter.query("go", "(nonexistent_node)")
 3. Resource Management
    ```lua
    -- Create parsers for long-term use
-   local parser = treesitter.parser()
-   parser:set_language("go")
+   local parser = assert(treesitter.parser())
+   assert(parser:set_language("go"))
    
    for _, code in ipairs(files) do
        parser:reset()
