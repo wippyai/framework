@@ -347,6 +347,7 @@ aggregated_data AS (
     LEFT JOIN
         token_usage ON timestamp >= bucket_start
                    AND timestamp < bucket_end
+                   AND timestamp <= (to_timestamp($3) AT TIME ZONE 'UTC')
     GROUP BY
         date_series.bucket_start
     ORDER BY
@@ -382,6 +383,7 @@ FROM
 JOIN
     token_usage u ON u.timestamp >= date_series.bucket_start
                  AND u.timestamp < date_series.bucket_end
+                 AND u.timestamp <= (to_timestamp($3) AT TIME ZONE 'UTC')
 JOIN
     token_usage_cache_writes w ON w.usage_id = u.usage_id
 GROUP BY
@@ -441,6 +443,7 @@ FROM
 LEFT JOIN
     token_usage t ON CAST(strftime('%s', t.timestamp) AS INTEGER) >= b.bucket_start
                    AND CAST(strftime('%s', t.timestamp) AS INTEGER) < b.bucket_end
+                   AND CAST(strftime('%s', t.timestamp) AS INTEGER) <= ?3
 GROUP BY
     b.bucket_start
 ORDER BY
@@ -457,6 +460,7 @@ FROM
 JOIN
     token_usage t ON CAST(strftime('%s', t.timestamp) AS INTEGER) >= b.bucket_start
                    AND CAST(strftime('%s', t.timestamp) AS INTEGER) < b.bucket_end
+                   AND CAST(strftime('%s', t.timestamp) AS INTEGER) <= ?3
 JOIN
     token_usage_cache_writes w ON w.usage_id = t.usage_id
 GROUP BY
@@ -520,36 +524,19 @@ function token_usage_repo.get_usage_by_model(start_time, end_time)
 
 
     local timestamp, joined_timestamp, bounds = report_range(db, start_time, end_time)
-    local query
-    if tostring(db:type()) == "postgres" then
-        query = sql.builder.select(
-                "model_id",
-                "SUM(prompt_tokens) as prompt_tokens",
-                "SUM(completion_tokens) as completion_tokens",
-                "SUM(thinking_tokens) as thinking_tokens",
-                "SUM(cache_read_tokens) as cache_read_tokens",
-                "SUM(cache_write_tokens) as cache_write_tokens",
-                "COUNT(*) as request_count"
-            )
-            :from("token_usage")
-            :where(sql.builder.expr(timestamp .. " >= ? AND " .. timestamp .. " <= ?", bounds[1], bounds[2]))
-            :group_by("model_id")
-            :order_by("(SUM(prompt_tokens), SUM(completion_tokens), SUM(thinking_tokens)) DESC")
-    else
-        query = sql.builder.select(
-                "model_id",
-                "SUM(prompt_tokens) as prompt_tokens",
-                "SUM(completion_tokens) as completion_tokens",
-                "SUM(thinking_tokens) as thinking_tokens",
-                "SUM(cache_read_tokens) as cache_read_tokens",
-                "SUM(cache_write_tokens) as cache_write_tokens",
-                "COUNT(*) as request_count"
-            )
-            :from("token_usage")
-            :where(sql.builder.expr(timestamp .. " >= ? AND " .. timestamp .. " <= ?", bounds[1], bounds[2]))
-            :group_by("model_id")
-            :order_by("(prompt_tokens + completion_tokens + thinking_tokens) DESC")
-    end
+    local query = sql.builder.select(
+            "model_id",
+            "SUM(prompt_tokens) as prompt_tokens",
+            "SUM(completion_tokens) as completion_tokens",
+            "SUM(thinking_tokens) as thinking_tokens",
+            "SUM(cache_read_tokens) as cache_read_tokens",
+            "SUM(cache_write_tokens) as cache_write_tokens",
+            "COUNT(*) as request_count"
+        )
+        :from("token_usage")
+        :where(sql.builder.expr(timestamp .. " >= ? AND " .. timestamp .. " <= ?", bounds[1], bounds[2]))
+        :group_by("model_id")
+        :order_by("(SUM(prompt_tokens) + SUM(completion_tokens) + SUM(thinking_tokens)) DESC")
 
     -- Execute the query
     local executor = query:run_with(db)
@@ -597,36 +584,19 @@ function token_usage_repo.get_usage_by_user(start_time, end_time)
     end
 
     local timestamp, joined_timestamp, bounds = report_range(db, start_time, end_time)
-    local query
-    if tostring(db:type()) == "postgres" then
-        query = sql.builder.select(
-                "user_id",
-                "SUM(prompt_tokens) as prompt_tokens",
-                "SUM(completion_tokens) as completion_tokens",
-                "SUM(thinking_tokens) as thinking_tokens",
-                "SUM(cache_read_tokens) as cache_read_tokens",
-                "SUM(cache_write_tokens) as cache_write_tokens",
-                "COUNT(*) as request_count"
-            )
-            :from("token_usage")
-            :where(sql.builder.expr(timestamp .. " >= ? AND " .. timestamp .. " <= ?", bounds[1], bounds[2]))
-            :group_by("user_id")
-            :order_by("(SUM(prompt_tokens) + SUM(completion_tokens) + SUM(thinking_tokens)) DESC")
-    else
-        query = sql.builder.select(
-                "user_id",
-                "SUM(prompt_tokens) as prompt_tokens",
-                "SUM(completion_tokens) as completion_tokens",
-                "SUM(thinking_tokens) as thinking_tokens",
-                "SUM(cache_read_tokens) as cache_read_tokens",
-                "SUM(cache_write_tokens) as cache_write_tokens",
-                "COUNT(*) as request_count"
-            )
-            :from("token_usage")
-            :where(sql.builder.expr(timestamp .. " >= ? AND " .. timestamp .. " <= ?", bounds[1], bounds[2]))
-            :group_by("user_id")
-            :order_by("(prompt_tokens + completion_tokens + thinking_tokens) DESC")
-    end
+    local query = sql.builder.select(
+            "user_id",
+            "SUM(prompt_tokens) as prompt_tokens",
+            "SUM(completion_tokens) as completion_tokens",
+            "SUM(thinking_tokens) as thinking_tokens",
+            "SUM(cache_read_tokens) as cache_read_tokens",
+            "SUM(cache_write_tokens) as cache_write_tokens",
+            "COUNT(*) as request_count"
+        )
+        :from("token_usage")
+        :where(sql.builder.expr(timestamp .. " >= ? AND " .. timestamp .. " <= ?", bounds[1], bounds[2]))
+        :group_by("user_id")
+        :order_by("(SUM(prompt_tokens) + SUM(completion_tokens) + SUM(thinking_tokens)) DESC")
 
     local executor = query:run_with(db)
     local results, err = executor:query()
