@@ -40,7 +40,7 @@ local function handler()
 
     local pages: {PageResponse} = {}
     for _, page in ipairs(all_pages) do
-        if (not page.secure or page_registry.can_access(page)) and page.announced then
+        if page.announced and page_registry.can_access(page) then
             local page_info: PageResponse = {
                 id = type(page.id) == "string" and page.id or tostring(page.id),
                 name = type(page.name) == "string" and page.name or "",

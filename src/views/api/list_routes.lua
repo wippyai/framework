@@ -40,14 +40,12 @@ local function handler()
         return
     end
 
-    -- Apply access control: a mount route on a secure page should not be
-    -- exposed to unauthorized callers. Does NOT filter by announced —
-    -- hidden pages can still claim URLs.
+    -- Apply page access control while allowing unannounced pages to claim URLs.
     local accessible: {[string]: string} = {}
     local count = 0
     for _, page in ipairs(all_pages) do
         local mr = page.mount_route
-        if mr and routes_map[mr] == page.id and (not page.secure or page_registry.can_access(page)) then
+        if mr and routes_map[mr] == page.id and page_registry.can_access(page) then
             accessible[mr] = page.id
             count = count + 1
         end
