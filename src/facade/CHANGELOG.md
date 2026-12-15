@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.61](https://github.com/wippyai/framework/compare/facade-v0.6.60...facade-v0.6.61) (2026-12-15)
+
+
+### Bug Fixes
+
+* **facade:** target Web Host 1.0.76 ([#345](https://github.com/wippyai/framework/issues/345)) ([f66420e](https://github.com/wippyai/framework/commit/f66420e6a6cf2609539662c70bd0264a6874c6ab))
+
 ## [0.6.60](https://github.com/wippyai/framework/compare/facade-v0.6.59...facade-v0.6.60) (2026-12-11)
 
 
