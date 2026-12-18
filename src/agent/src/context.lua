@@ -191,6 +191,7 @@ function agent_context.new(config: {
     self.current_agent = nil
     self.current_agent_id = nil
     self.current_model = nil
+    self.current_traits = nil
 
     self.additional_tools = {}
     self.additional_delegates = {}
@@ -225,6 +226,7 @@ local function clear_current_agent(self: any)
     self.current_agent = nil
     self.current_agent_id = nil
     self.current_model = nil
+    self.current_traits = nil
 end
 
 function agent_context:add_tools(tool_specs): any
@@ -467,8 +469,16 @@ function agent_context:load_agent(agent_spec_or_id: string | table, options: Loa
     self.current_agent = agent_instance
     self.current_agent_id = agent_identifier
     self.current_model = compiled_spec.model
+    self.current_traits = copy_list(raw_spec.traits or {})
 
     return agent_instance, nil
+end
+
+-- The raw trait list the current agent was compiled from: the list of the
+-- spec that load_agent resolved (resolver contract first, registry second)
+-- with any active trait overlay applied. nil while no agent is loaded.
+function agent_context:get_current_traits(): any?
+    return self.current_traits
 end
 
 function agent_context:get_current_agent(): (any?, string?)
