@@ -746,6 +746,10 @@ entries:
                   "agent_id": {
                     "type": "string",
                     "description": "Agent identifier (ID, name, or prefixed like skill:uuid)"
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Model the caller will run the agent with in place of the agent's own; limits derived from the model apply to it"
                   }
                 },
                 "required": ["agent_id"]
