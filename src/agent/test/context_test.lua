@@ -369,6 +369,32 @@ local function define_tests()
                 test.eq(opened.resolved_agent_id, "resolver-agent")
             end)
 
+            it("should hand the model override to the resolver", function()
+                local requested: any = {}
+                local resolver_contract = {}
+                function resolver_contract:implementations() return { "app:resolver" }, nil end
+                function resolver_contract:with_actor() return self end
+                function resolver_contract:with_scope() return self end
+                function resolver_contract:open()
+                    return {
+                        resolve = function(self, args)
+                            requested = args
+                            return { id = args.agent_id, name = "Resolved Agent", model = "gpt-4o-mini",
+                                prompt = "Resolved by contract.", tools = {} }, nil
+                        end
+                    }, nil
+                end
+                agent_context._contract = { get = function() return resolver_contract, nil end }
+                agent_context._security = { actor = function() return nil end, scope = function() return nil end }
+
+                local agent_instance, err = context:load_agent("resolver-agent", { model = "override-model" })
+
+                test.is_nil(err)
+                test.not_nil(agent_instance)
+                test.eq(requested.agent_id, "resolver-agent")
+                test.eq(requested.model, "override-model")
+            end)
+
             it("should return resolver open errors", function()
                 local resolver_contract = {}
                 function resolver_contract:implementations()

@@ -100,7 +100,7 @@ local function get_resolver(): (any?, string?)
     return instance, nil
 end
 
-local function resolve_agent_via_contract(agent_id: string): (table?, string | error?)
+local function resolve_agent_via_contract(agent_id: string, model: string?): (table?, string | error?)
     local resolver, resolver_err = get_resolver()
     if resolver_err then
         return nil, resolver_err
@@ -109,7 +109,7 @@ local function resolve_agent_via_contract(agent_id: string): (table?, string | e
         return nil, nil
     end
 
-    local spec, resolve_err = resolver:resolve({ agent_id = agent_id })
+    local spec, resolve_err = resolver:resolve({ agent_id = agent_id, model = model })
     if resolve_err then
         return nil, error_context.prefix(resolve_err, "failed to resolve agent: ")
     end
@@ -389,7 +389,7 @@ function agent_context:load_agent(agent_spec_or_id: string | table, options: Loa
         agent_identifier = agent_spec_or_id
 
         local resolver_err
-        raw_spec, resolver_err = resolve_agent_via_contract(agent_identifier)
+        raw_spec, resolver_err = resolve_agent_via_contract(agent_identifier, model_override)
         if resolver_err then
             return nil, resolver_err
         end
