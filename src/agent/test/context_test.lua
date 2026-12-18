@@ -428,6 +428,54 @@ local function define_tests()
                 test.contains(err, "resolver unavailable")
             end)
 
+            local function resolver_failing_with(resolve_err)
+                local resolver_contract = {}
+                function resolver_contract:implementations() return { "app:resolver" }, nil end
+                function resolver_contract:with_actor(actor) return self end
+                function resolver_contract:with_scope(scope) return self end
+                function resolver_contract:open()
+                    return { resolve = function(self, args) return nil, resolve_err end }, nil
+                end
+                agent_context._contract = {
+                    get = function(contract_id) return resolver_contract, nil end
+                }
+                agent_context._security = {
+                    actor = function() return nil end,
+                    scope = function() return nil end
+                }
+            end
+
+            it("should keep the kind, code and details of a typed resolver error", function()
+                local message = 'No model is set up for the "premium" class.'
+                resolver_failing_with(errors.new({
+                    kind = errors.NOT_FOUND,
+                    retryable = false,
+                    message = message,
+                    details = { code = "model_class_empty", class = "premium" },
+                }))
+
+                local agent_instance, err = context:load_agent("resolver-agent")
+
+                test.is_nil(agent_instance)
+                test.not_nil(err)
+                test.eq(tostring(err), "failed to resolve agent: " .. message)
+                test.eq(err:message(), "failed to resolve agent: " .. message)
+                test.eq("Failed to switch agent: " .. err, "Failed to switch agent: failed to resolve agent: " .. message)
+                test.is_true(errors.is(err, errors.NOT_FOUND))
+                test.eq(err:retryable(), false)
+                test.eq(err:details().code, "model_class_empty")
+                test.eq(err:details().class, "premium")
+            end)
+
+            it("should return a string for a string resolver error", function()
+                resolver_failing_with("resolver exploded")
+
+                local agent_instance, err = context:load_agent("resolver-agent")
+
+                test.is_nil(agent_instance)
+                test.eq(err, "failed to resolve agent: resolver exploded")
+            end)
+
             it("should load agent by ID successfully", function()
                 local agent_instance, err = context:load_agent("test-agent")
 

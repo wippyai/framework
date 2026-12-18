@@ -3,6 +3,7 @@ local compiler = require("compiler")
 local agent = require("agent")
 local contract = require("contract")
 local security = require("security")
+local error_context = require("error_context")
 
 type ToolSpec = string | { id: string, alias: string?, description: string?, context: table? }
 type DelegateSpec = { id: string, name: string?, rule: string?, schema: table?, context: table? }
@@ -99,7 +100,7 @@ local function get_resolver(): (any?, string?)
     return instance, nil
 end
 
-local function resolve_agent_via_contract(agent_id: string, model: string?): (table?, string?)
+local function resolve_agent_via_contract(agent_id: string, model: string?): (table?, string | error?)
     local resolver, resolver_err = get_resolver()
     if resolver_err then
         return nil, resolver_err
@@ -110,7 +111,7 @@ local function resolve_agent_via_contract(agent_id: string, model: string?): (ta
 
     local spec, resolve_err = resolver:resolve({ agent_id = agent_id, model = model })
     if resolve_err then
-        return nil, "failed to resolve agent: " .. tostring(resolve_err)
+        return nil, error_context.prefix(resolve_err, "failed to resolve agent: ")
     end
     if not spec then
         return nil, nil
@@ -371,7 +372,7 @@ function agent_context:update_context(context_updates: {[string]: any}?): any
     return self
 end
 
-function agent_context:load_agent(agent_spec_or_id: string | table, options: LoadOptions?): (any?, string?)
+function agent_context:load_agent(agent_spec_or_id: string | table, options: LoadOptions?): (any?, string | error?)
     if not agent_spec_or_id then
         return nil, "Agent spec or identifier is required"
     end
@@ -478,7 +479,7 @@ function agent_context:get_current_agent(): (any?, string?)
     return self.current_agent, nil
 end
 
-function agent_context:switch_to_agent(agent_identifier: string | table, options: LoadOptions?): (boolean, string?)
+function agent_context:switch_to_agent(agent_identifier: string | table, options: LoadOptions?): (boolean, string | error?)
     if not agent_identifier then
         return false, "Agent spec or identifier is required"
     end
@@ -506,7 +507,7 @@ function agent_context:switch_to_agent(agent_identifier: string | table, options
     return true, nil
 end
 
-function agent_context:switch_to_model(model_name: string?): (boolean, string?)
+function agent_context:switch_to_model(model_name: string?): (boolean, string | error?)
     if not model_name or model_name == "" then
         return false, "Model name is required"
     end
