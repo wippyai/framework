@@ -315,6 +315,78 @@ local function define_tests()
         end)
     end)
 
+    test.describe("static_meta mount lookup per registry version", function()
+        local live_registry: any = static_meta._registry
+        local scans = 0
+        local version_number = 1
+        local failing = false
+
+        local function watch_registry()
+            local watched: any = setmetatable({}, { __index = live_registry })
+            watched.find = function(filter: any): (any, any)
+                scans = scans + 1
+                if failing then
+                    return nil, "registry unavailable"
+                end
+                return live_registry.find(filter)
+            end
+            watched.current_version = function(): any
+                local id = "version-" .. tostring(version_number)
+                return { id = function(): string return id end }
+            end
+            static_meta._registry = watched
+        end
+
+        test.before_each(function()
+            scans = 0
+            version_number = 1
+            failing = false
+            watch_registry()
+        end)
+
+        test.after_each(function()
+            static_meta._registry = live_registry
+        end)
+
+        test.it("answers a repeated path without listing the registry again", function()
+            local first, first_reason = static_meta.find_mount("/static-fixture/meta-page/")
+            local listed = scans
+            test.ok(listed > 0, "the first lookup lists the registry")
+            local second, second_reason = static_meta.find_mount("/static-fixture/meta-page/")
+            test.eq(scans, listed)
+            test.eq(second_reason, first_reason)
+            test.eq(second.id, first.id)
+        end)
+
+        test.it("keeps a refusal for a path as well", function()
+            local _, reason = static_meta.find_mount("/nothing-serves-this/")
+            local listed = scans
+            local _, again = static_meta.find_mount("/nothing-serves-this/")
+            test.eq(again, reason)
+            test.eq(scans, listed)
+        end)
+
+        test.it("lists the registry again when its version changes", function()
+            static_meta.find_mount("/static-fixture/meta-page/")
+            local listed = scans
+            version_number = 2
+            local mount = static_meta.find_mount("/static-fixture/meta-page/")
+            test.ok(scans > listed, "a new version is looked up again")
+            test.eq(mount.id, "app:test_static")
+        end)
+
+        test.it("does not keep a failed registry read", function()
+            failing = true
+            local mount, reason = static_meta.find_mount("/static-fixture/meta-page/")
+            test.eq(mount, nil)
+            test.ok(reason ~= nil, "the failure is reported")
+            failing = false
+            local found, found_reason = static_meta.find_mount("/static-fixture/meta-page/")
+            test.eq(found_reason, nil)
+            test.eq(found.id, "app:test_static")
+        end)
+    end)
+
     test.describe("read_static_meta permission boundary", function()
         test.it("the handler policies cannot open a filesystem", function()
             local result = call_as(HANDLER_POLICIES, "app:fs_access_probe", "app:test_static_fs")

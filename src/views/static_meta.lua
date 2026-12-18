@@ -311,22 +311,24 @@ function M.route_conflict(endpoints: {any}, routers: {[string]: any}, base_path:
     return false, nil
 end
 
--- Find the mount for a base path among this server's http.static entries.
-function M.find_mount(base_path: string): (any, string?)
+-- The registry the lookup reads; tests replace it to count scans.
+M._registry = registry
+
+local function resolve_mount(base_path: string): (any, string?)
     if base_path:sub(1, 1) ~= "/" then
         return nil, M.REASON.remote
     end
-    local entries, err = registry.find({ [".kind"] = "http.static" })
+    local entries, err = M._registry.find({ [".kind"] = "http.static" })
     if err or not entries then
         return nil, "the registry could not list http.static entries (" .. tostring(err or "no result") .. ")"
     end
     local mount, reason = M.select_mount(entries, base_path, M.api_server())
     if not mount then return nil, reason end
 
-    local endpoints, endpoint_err = registry.find({ [".kind"] = "http.endpoint" })
+    local endpoints, endpoint_err = M._registry.find({ [".kind"] = "http.endpoint" })
     if endpoint_err or not endpoints then return nil, M.REASON.routing end
     if #endpoints > 0 then
-        local router_entries, router_err = registry.find({ [".kind"] = "http.router" })
+        local router_entries, router_err = M._registry.find({ [".kind"] = "http.router" })
         if router_err or not router_entries then return nil, M.REASON.routing end
         local routers = {}
         for _, router in ipairs(router_entries) do routers[tostring(router.id)] = router end
@@ -334,6 +336,42 @@ function M.find_mount(base_path: string): (any, string?)
         if conflict then return nil, routing_reason end
     end
     return mount, nil
+end
+
+local function is_decision(reason: string?): boolean
+    if reason == nil then return true end
+    for _, known in pairs(M.REASON) do
+        if reason == known then return true end
+    end
+    return false
+end
+
+-- Decisions of find_mount for one registry version. A lookup lists every
+-- http.static, http.endpoint and http.router entry, and /components asks
+-- once per component, so each answer is kept until the registry version
+-- changes. A failed registry read is not a decision and is not kept.
+local decided_version: string? = nil
+local decided: {[string]: {mount: any, reason: string?}} = {}
+
+-- Find the mount for a base path among this server's http.static entries.
+function M.find_mount(base_path: string): (any, string?)
+    local version = M._registry.current_version()
+    if not version then
+        return resolve_mount(base_path)
+    end
+    local version_id = tostring(version:id())
+    if version_id ~= decided_version then
+        decided_version, decided = version_id, {}
+    end
+    local known = decided[base_path]
+    if known then
+        return known.mount, known.reason
+    end
+    local mount, reason = resolve_mount(base_path)
+    if is_decision(reason) then
+        decided[base_path] = { mount = mount, reason = reason }
+    end
+    return mount, reason
 end
 
 -- Read the mount's wippy-meta.json. Returns a table with `status`:
