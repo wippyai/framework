@@ -314,36 +314,30 @@ end
 -- The registry the lookup reads; tests replace it to count scans.
 M._registry = registry
 
-local function resolve_mount(base_path: string): (any, string?)
+-- resolve_mount answers (mount, reason, failure): reason is a decision about the
+-- base path; failure is set when the registry could not be read, which decides nothing.
+local function resolve_mount(base_path: string): (any, string?, boolean)
     if base_path:sub(1, 1) ~= "/" then
-        return nil, M.REASON.remote
+        return nil, M.REASON.remote, false
     end
     local entries, err = M._registry.find({ [".kind"] = "http.static" })
     if err or not entries then
-        return nil, "the registry could not list http.static entries (" .. tostring(err or "no result") .. ")"
+        return nil, "the registry could not list http.static entries (" .. tostring(err or "no result") .. ")", true
     end
     local mount, reason = M.select_mount(entries, base_path, M.api_server())
-    if not mount then return nil, reason end
+    if not mount then return nil, reason, false end
 
     local endpoints, endpoint_err = M._registry.find({ [".kind"] = "http.endpoint" })
-    if endpoint_err or not endpoints then return nil, M.REASON.routing end
+    if endpoint_err or not endpoints then return nil, M.REASON.routing, true end
     if #endpoints > 0 then
         local router_entries, router_err = M._registry.find({ [".kind"] = "http.router" })
-        if router_err or not router_entries then return nil, M.REASON.routing end
+        if router_err or not router_entries then return nil, M.REASON.routing, true end
         local routers = {}
         for _, router in ipairs(router_entries) do routers[tostring(router.id)] = router end
         local conflict, routing_reason = M.route_conflict(endpoints, routers, base_path, mount.server)
-        if conflict then return nil, routing_reason end
+        if conflict then return nil, routing_reason, false end
     end
-    return mount, nil
-end
-
-local function is_decision(reason: string?): boolean
-    if reason == nil then return true end
-    for _, known in pairs(M.REASON) do
-        if reason == known then return true end
-    end
-    return false
+    return mount, nil, false
 end
 
 -- Decisions of find_mount for one registry version. A lookup lists every
@@ -357,7 +351,8 @@ local decided: {[string]: {mount: any, reason: string?}} = {}
 function M.find_mount(base_path: string): (any, string?)
     local version = M._registry.current_version()
     if not version then
-        return resolve_mount(base_path)
+        local mount, reason = resolve_mount(base_path)
+        return mount, reason
     end
     local version_id = tostring(version:id())
     if version_id ~= decided_version then
@@ -367,8 +362,8 @@ function M.find_mount(base_path: string): (any, string?)
     if known then
         return known.mount, known.reason
     end
-    local mount, reason = resolve_mount(base_path)
-    if is_decision(reason) then
+    local mount, reason, failure = resolve_mount(base_path)
+    if not failure then
         decided[base_path] = { mount = mount, reason = reason }
     end
     return mount, reason
