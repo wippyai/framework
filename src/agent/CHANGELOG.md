@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.21](https://github.com/wippyai/framework/compare/agent-v0.5.20...agent-v0.5.21) (2026-12-19)
+
+
+### Bug Fixes
+
+* **agent:** hand the model override to the agent resolver ([#351](https://github.com/wippyai/framework/issues/351)) ([2b79c1e](https://github.com/wippyai/framework/commit/2b79c1e08eacf2328998519843f068098a160ee4))
+* **agent:** keep the typed resolver error behind the agent load failure ([#350](https://github.com/wippyai/framework/issues/350)) ([ba66dcd](https://github.com/wippyai/framework/commit/ba66dcd78b224d40218ac546bc71f5cf3c738bd7))
+
 ## [0.5.20](https://github.com/wippyai/framework/compare/agent-v0.5.19...agent-v0.5.20) (2026-12-11)
 
 
