@@ -162,6 +162,19 @@ entries:
       migration_registry: wippy.migration:registry
       test: wippy.test:test
 
+  - name: runner_await_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: migration-runner
+      comment: Waiting for a module's migrations to be applied
+    source: file://runner_await_test.lua
+    method: run
+    modules: [time]
+    imports:
+      runner: wippy.migration:runner
+      test: wippy.test:test
+
   - name: runner_alias_test
     kind: function.lua
     meta:
