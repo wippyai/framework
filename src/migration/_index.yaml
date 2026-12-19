@@ -83,13 +83,14 @@ entries:
   - name: await
     kind: library.lua
     meta:
-      comment: Waits for a namespace's migrations through the module-owned entry; ends on cancel and deadline
+      comment: Waits for a namespace's migrations through the module-owned entry; continues while they are pending, ends on cancel and on an explicit deadline
     source: file://await.lua
     modules:
       - funcs
       - channel
       - time
       - process
+      - logger
 
   # wippy.migration:await_ready
   - name: await_ready
@@ -106,6 +107,16 @@ entries:
       policies:
         - wippy.migration:await_db_access
         - wippy.migration:await_registry_find
+
+  # wippy.migration:await_caller
+  - name: await_caller
+    kind: security.policy
+    meta:
+      comment: Lets a service call the migration wait of wippy.migration:await
+    policy:
+      resources: wippy.migration:await_ready
+      actions: [funcs.call]
+      effect: allow
 
   # wippy.migration:await_db_access
   - name: await_db_access
