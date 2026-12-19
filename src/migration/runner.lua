@@ -702,6 +702,57 @@ function Runner:rollback(options: RunnerOptions?): any
     return results
 end
 
+local AWAIT_DEFAULT_TIMEOUT_MS = 600000
+local AWAIT_DEFAULT_INTERVAL_MS = 100
+local AWAIT_MAX_INTERVAL_MS = 2000
+
+-- Blocks until every migration registered for this database (optionally only
+-- ids in options.namespace) is recorded as applied. Answers (true, nil), or
+-- (nil, err) with errors.TIMEOUT at the deadline and errors.INTERNAL when the
+-- migrations cannot be read.
+function Runner:await(options: any?): (boolean?, any?)
+    options = options or {}
+    local timeout_ms = options.timeout_ms or AWAIT_DEFAULT_TIMEOUT_MS
+    local interval_ms = options.interval_ms or AWAIT_DEFAULT_INTERVAL_MS
+    local prefix = options.namespace and (options.namespace .. ":") or nil
+    local started = time.now()
+    local pending_ids = {}
+
+    while true do
+        local migrations, find_err = self:find_migrations()
+        if find_err then
+            return nil, errors.new({
+                message = "migrations cannot be read: " .. tostring(find_err),
+                kind = errors.INTERNAL,
+                retryable = true,
+            })
+        end
+
+        pending_ids = {}
+        for _, migration in ipairs(migrations or {}) do
+            if not migration.applied and (not prefix or string.sub(migration.id, 1, #prefix) == prefix) then
+                table.insert(pending_ids, migration.id)
+            end
+        end
+        if #pending_ids == 0 then
+            return true, nil
+        end
+
+        local waited_ms = time.now():sub(started):milliseconds()
+        if waited_ms >= timeout_ms then
+            return nil, errors.new({
+                message = "migrations still pending after " .. tostring(waited_ms) .. "ms: " .. table.concat(pending_ids, ", "),
+                kind = errors.TIMEOUT,
+                retryable = true,
+            })
+        end
+
+        local sleep_ms = math.min(interval_ms, timeout_ms - waited_ms)
+        time.sleep(sleep_ms .. "ms")
+        interval_ms = math.min(interval_ms * 2, AWAIT_MAX_INTERVAL_MS)
+    end
+end
+
 function Runner:status(options: RunnerOptions?): any
     options = options or {}
 
