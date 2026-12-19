@@ -47,3 +47,16 @@ entries:
         - process.send
       effect: allow
     
+  # wippy.relay.security:user_hub_monitoring
+  - name: user_hub_monitoring
+    kind: security.policy
+    meta:
+      comment: User-scoped hub processes and their plugins watch the client connections they serve. process.monitor is checked against the raw target pid, which has no matchable pattern.
+    groups: []
+    policy:
+      resources:
+        - '*'
+      actions:
+        - process.monitor
+        - process.unmonitor
+      effect: allow

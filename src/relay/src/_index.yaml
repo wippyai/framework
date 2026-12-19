@@ -51,6 +51,8 @@ entries:
         path: ".groups +="
       - entry: wippy.relay.security:user_hub_messaging
         path: ".groups +="
+      - entry: wippy.relay.security:user_hub_monitoring
+        path: ".groups +="
 
   - name: max_connections_per_user
     kind: ns.requirement
