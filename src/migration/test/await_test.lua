@@ -30,7 +30,10 @@ local function make(scripted: any): any
             end
             error("scripted channel " .. step.kind .. " is not selectable")
         end },
-        time = { after = function(): any return timer end },
+        time = { after = function(duration: string): any
+            state.deadline = duration
+            return timer
+        end },
         process = { events = function(): any return events end,
             event = { CANCEL = CANCEL } },
     }
@@ -64,6 +67,15 @@ local function define_tests()
             test.is_nil(ok)
             test.eq(err:kind(), errors.TIMEOUT)
             test.eq(state.cancelled, true)
+        end)
+
+        test.it("waits 120 s for the migrations by default", function()
+            local state = make({ { kind = "response", value = { data = function(): (any, nil) return true, nil end } } })
+            local ok, err = await.wait({ namespace = "mod.a" }, state.deps)
+            test.is_nil(err)
+            test.eq(ok, true)
+            test.eq(state.calls[1].args.timeout_ms, 120000)
+            test.eq(state.deadline, "125000ms")
         end)
 
         test.it("returns the error the owner entry answered", function()
