@@ -702,7 +702,7 @@ function Runner:rollback(options: RunnerOptions?): any
     return results
 end
 
-local AWAIT_DEFAULT_TIMEOUT_MS = 600000
+local AWAIT_DEFAULT_TIMEOUT_MS = 120000
 local AWAIT_DEFAULT_INTERVAL_MS = 100
 local AWAIT_MAX_INTERVAL_MS = 2000
 

@@ -3,7 +3,7 @@ local channel = require("channel")
 local time = require("time")
 local process = require("process")
 
-local DEFAULT_TIMEOUT_MS = 600000
+local DEFAULT_TIMEOUT_MS = 120000
 
 local await = {}
 
