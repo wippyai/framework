@@ -167,7 +167,7 @@ entries:
     meta:
       type: test
       suite: migration-runner
-      comment: Await helper ends on success, cancel, deadline and owner error
+      comment: Await helper ends on success, cancel, an explicit deadline and owner error; it continues while migrations are pending
     source: file://await_test.lua
     method: run
     modules: [funcs, channel, time, process]
@@ -265,4 +265,16 @@ entries:
     imports:
       migration_api: wippy.migration:migration
       repository: wippy.migration:repository
+      test: wippy.test:test
+
+  - name: await_caller_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: migration-runner
+      comment: The await caller policy grants the call of the migration wait and nothing else
+    source: file://await_caller_test.lua
+    method: run
+    modules: [registry]
+    imports:
       test: wippy.test:test
