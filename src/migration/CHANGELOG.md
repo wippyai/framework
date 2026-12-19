@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.28](https://github.com/wippyai/framework/compare/migration-v0.3.27...migration-v0.3.28) (2026-12-19)
+
+
+### Bug Fixes
+
+* **migration:** the wait default deadline is 120 s ([#363](https://github.com/wippyai/framework/issues/363)) ([cdb3c89](https://github.com/wippyai/framework/commit/cdb3c8976de3c6ce1e4374fb6b4e5ef39f4c3ce3))
+
 ## [0.3.27](https://github.com/wippyai/framework/compare/migration-v0.3.26...migration-v0.3.27) (2026-12-19)
 
 
