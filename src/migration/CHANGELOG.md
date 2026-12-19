@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.29](https://github.com/wippyai/framework/compare/migration-v0.3.28...migration-v0.3.29) (2026-12-19)
+
+
+### Bug Fixes
+
+* **migration:** services keep waiting for slow migrations and attach one caller policy ([#365](https://github.com/wippyai/framework/issues/365)) ([eb22a9a](https://github.com/wippyai/framework/commit/eb22a9ae9d36d7096cea779b3217e7c97821b0af))
+
 ## [0.3.28](https://github.com/wippyai/framework/compare/migration-v0.3.27...migration-v0.3.28) (2026-12-19)
 
 
