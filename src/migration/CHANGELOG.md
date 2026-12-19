@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.27](https://github.com/wippyai/framework/compare/migration-v0.3.26...migration-v0.3.27) (2026-12-19)
+
+
+### Features
+
+* **migration:** services wait until their module's migrations are applied ([#361](https://github.com/wippyai/framework/issues/361)) ([058a3c6](https://github.com/wippyai/framework/commit/058a3c627d3aab2a197e90e496adb773122c3b6e))
+
 ## [0.3.26](https://github.com/wippyai/framework/compare/migration-v0.3.25...migration-v0.3.26) (2026-10-23)
 
 
