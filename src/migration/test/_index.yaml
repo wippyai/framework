@@ -162,6 +162,19 @@ entries:
       migration_registry: wippy.migration:registry
       test: wippy.test:test
 
+  - name: await_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: migration-runner
+      comment: Await helper ends on success, cancel, deadline and owner error
+    source: file://await_test.lua
+    method: run
+    modules: [funcs, channel, time, process]
+    imports:
+      await: wippy.migration:await
+      test: wippy.test:test
+
   - name: runner_await_test
     kind: function.lua
     meta:
