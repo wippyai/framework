@@ -491,6 +491,38 @@ local function define_tests()
         end)
 
         describe("Current Agent Access", function()
+            it("should read the raw spec of a resolver-supplied agent by ID without loading it", function()
+                local resolver_contract = {}
+                function resolver_contract:implementations() return { "app:resolver" }, nil end
+                function resolver_contract:with_actor() return self end
+                function resolver_contract:with_scope() return self end
+                function resolver_contract:open()
+                    return {
+                        resolve = function(_, args)
+                            return { id = args.agent_id, name = "Resolved Agent", traits = { "wippy.x:trait_b" } }, nil
+                        end
+                    }, nil
+                end
+                agent_context._contract = { get = function() return resolver_contract, nil end }
+                agent_context._security = { actor = function() return nil end, scope = function() return nil end }
+
+                local spec, err = agent_context.get_raw_spec("resolver-agent")
+                test.is_nil(err)
+                test.eq(spec.id, "resolver-agent")
+                test.eq(spec.traits[1], "wippy.x:trait_b")
+            end)
+
+            it("should report an unknown agent from get_raw_spec", function()
+                agent_context._contract = { get = function() return nil, "no contract" end }
+                agent_context._agent_registry = {
+                    get_by_id = function() return nil, "not found" end,
+                    get_by_name = function() return nil, "not found" end,
+                }
+                local spec, err = agent_context.get_raw_spec("missing")
+                test.is_nil(spec)
+                test.contains(err, "missing")
+            end)
+
             it("should expose the raw trait list of an agent supplied by the resolver contract", function()
                 local resolver_contract = {}
                 function resolver_contract:implementations() return { "app:resolver" }, nil end

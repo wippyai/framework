@@ -373,6 +373,29 @@ function agent_context:update_context(context_updates: {[string]: any}?): any
     return self
 end
 
+-- Raw spec of an agent by ID or name: the agent resolver contract first, the
+-- registry second. Returns (nil, err) when no source knows the agent.
+function agent_context.get_raw_spec(agent_id: string): (table?, string?)
+    local raw_spec, resolver_err = resolve_agent_via_contract(agent_id)
+    if resolver_err then
+        return nil, resolver_err
+    end
+    if raw_spec then
+        return raw_spec, nil
+    end
+
+    local registry = get_agent_registry()
+    local err
+    raw_spec, err = registry.get_by_id(tostring(agent_id))
+    if not raw_spec then
+        raw_spec, err = registry.get_by_name(tostring(agent_id))
+    end
+    if not raw_spec then
+        return nil, "Failed to load agent '" .. tostring(agent_id) .. "': " .. (err or "not found")
+    end
+    return raw_spec, nil
+end
+
 function agent_context:load_agent(agent_spec_or_id: string | table, options: LoadOptions?): (any?, string?)
     if not agent_spec_or_id then
         return nil, "Agent spec or identifier is required"
@@ -389,22 +412,10 @@ function agent_context:load_agent(agent_spec_or_id: string | table, options: Loa
     else
         agent_identifier = agent_spec_or_id
 
-        local resolver_err
-        raw_spec, resolver_err = resolve_agent_via_contract(agent_identifier)
-        if resolver_err then
-            return nil, resolver_err
-        end
-
+        local spec_err
+        raw_spec, spec_err = agent_context.get_raw_spec(agent_identifier)
         if not raw_spec then
-            local registry = get_agent_registry()
-            local err
-            raw_spec, err = registry.get_by_id(tostring(agent_identifier))
-            if not raw_spec then
-                raw_spec, err = registry.get_by_name(tostring(agent_identifier))
-            end
-            if not raw_spec then
-                return nil, "Failed to load agent '" .. agent_identifier .. "': " .. (err or "not found")
-            end
+            return nil, spec_err
         end
     end
 
