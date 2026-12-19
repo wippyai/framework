@@ -35,6 +35,11 @@
     var STORAGE_KEY = '@wippy_token_info';
     var overlay = document.getElementById('facade-overlay');
 
+    // The page's own end. The load fetches stop with it, and a fetch stopped by it is the end of the page, not a failure.
+    var pageLife = new AbortController();
+    window.addEventListener('pagehide', function () { pageLife.abort(); });
+    function pageEnded() { return pageLife.signal.aborted; }
+
     function hideOverlay() {
         overlay.classList.add('fade-out');
         setTimeout(function () { overlay.remove(); }, 150);
@@ -49,7 +54,7 @@
     }
 
     try {
-        var res = await fetch('/api/public/facade/config');
+        var res = await fetch('/api/public/facade/config', { signal: pageLife.signal });
         if (!res.ok) {
             showError('Failed to load configuration', 'Server returned ' + res.status + '. Check that the backend is running.');
             throw new Error('config fetch failed: ' + res.status);
@@ -151,10 +156,11 @@
         var hostImportMap;
         var importMapUrl = cfg.facade_url + '/import-map.json';
         try {
-            var mapRes = await fetch(importMapUrl);
+            var mapRes = await fetch(importMapUrl, { signal: pageLife.signal });
             if (!mapRes.ok) throw new Error('Server returned ' + mapRes.status);
             hostImportMap = await mapRes.json();
         } catch (mapErr) {
+            if (pageEnded()) throw mapErr;
             showError('Failed to load import map', 'Could not load ' + importMapUrl + ' — ' + mapErr.message);
             throw mapErr;
         }
@@ -188,6 +194,7 @@
         try {
             await import(cfg.facade_url + moduleFile);
         } catch (importErr) {
+            if (pageEnded()) throw importErr;
             showError('Failed to load frontend bundle', 'Could not load ' + cfg.facade_url + moduleFile + ' — ' + importErr.message);
             throw importErr;
         }
@@ -345,6 +352,7 @@
             goToLogin();
         });
     } catch (err) {
+        if (pageEnded()) return;
         console.error('Facade initialization failed:', err);
         // A step that failed without its own error page, for example the import map
         // bootstrap script or an invalid import map, must not leave the spinner.
