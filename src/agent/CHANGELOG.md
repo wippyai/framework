@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.22](https://github.com/wippyai/framework/compare/agent-v0.5.21...agent-v0.5.22) (2026-12-19)
+
+
+### Features
+
+* **agent:** expose the raw agent spec lookup and the loaded agent's traits ([#359](https://github.com/wippyai/framework/issues/359)) ([42121ee](https://github.com/wippyai/framework/commit/42121eeae7152b38a6beba17024d28a3d504189c))
+
 ## [0.5.21](https://github.com/wippyai/framework/compare/agent-v0.5.20...agent-v0.5.21) (2026-12-19)
 
 
