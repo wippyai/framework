@@ -144,3 +144,33 @@ entries:
     modules: [registry]
     imports:
       test: wippy.test:test
+
+  # wippy.test:http_address
+  - name: http_address
+    kind: library.lua
+    meta:
+      comment: Address of an http.service entry, read once the supervisor reports it listening.
+    source: file://http_address.lua
+    modules: [system]
+
+  - name: gateway
+    kind: http.service
+    meta:
+      type: test
+      comment: Ephemeral-port server the http_address suite starts and stops.
+    addr: :0
+    lifecycle:
+      auto_start: true
+
+  - name: http_address_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: test-framework
+      comment: Address of an http.service entry.
+    source: file://http_address_test.lua
+    method: run
+    modules: [channel, events, system]
+    imports:
+      test: wippy.test:test
+      http_address: wippy.test:http_address
