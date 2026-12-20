@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.23](https://github.com/wippyai/framework/compare/agent-v0.5.22...agent-v0.5.23) (2026-12-20)
+
+
+### Features
+
+* **agent:** one reader for tool approval declarations with card sentence, note and when ([#369](https://github.com/wippyai/framework/issues/369)) ([3c1d3da](https://github.com/wippyai/framework/commit/3c1d3dab46f1ac1a03de73ffb99dab7ed131bac8))
+
 ## [0.5.22](https://github.com/wippyai/framework/compare/agent-v0.5.21...agent-v0.5.22) (2026-12-19)
 
 
