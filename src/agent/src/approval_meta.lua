@@ -1,0 +1,240 @@
+-- Reads the `approval` field of a tool's meta and decides whether one call
+-- of the tool asks for the person's approval. Pure: no registry, no storage.
+--
+-- Forms:
+--   approval: required                       short form
+--   approval: tool_asks_user                 the tool's own consent UI
+--   approval: true | false
+--   approval:                                object form
+--     required: true
+--     approve_all: true | false              whether Approve all may cover the tool
+--     summary: "Send mail to {to}: {subject}"   the card's sentence (a template), or a
+--                                            map from a `when` value to a sentence
+--     note: "Mail cannot be recalled."       a short reason shown with the card
+--     when: { action: [delete_issue] }       ask only when this argument is one of the values
+--
+-- read() never fails: tool metadata belongs to the tool author, and a mistake
+-- there must not stop the turn. It fails closed instead and reports why in
+-- `warnings` for the caller to log:
+--   - an unknown string in the short form marks the tool as required;
+--   - the object form marks the tool when `required` is true or `when` is
+--     present; a non-boolean `required` marks it;
+--   - a non-boolean `approve_all` marks the tool and reads as false;
+--   - a malformed `when` marks the tool for every call (when_invalid);
+--   - a malformed `summary` or `note` is dropped; the card uses its default text;
+--   - unknown object keys are ignored, so a tool written for a later phase
+--     still asks.
+--
+-- asks(meta, args, input_schema) is the one rule for "does this call ask".
+-- A `when` names one argument whose input schema declares a string `enum`,
+-- and values from that enum. The call asks when the argument is one of the
+-- listed values, or anything other than an exact member of the enum
+-- (missing, not a string, other case, padded). When the schema does not back
+-- the `when` (no enum, a listed value outside it), every call asks.
+local approval_meta = {}
+
+approval_meta.SHORT_REQUIRED = "required"
+approval_meta.SHORT_TOOL_ASKS_USER = "tool_asks_user"
+
+local KNOWN_KEYS = { required = true, approve_all = true, summary = true, note = true, when = true }
+
+local function text(value: any): string?
+    if type(value) ~= "string" or not value:match("%S") then return nil end
+    return value
+end
+
+local function string_list(value: any): {string}?
+    if type(value) ~= "table" then return nil end
+    local count = 0
+    for _ in pairs(value) do count = count + 1 end
+    if count == 0 or count ~= #value then return nil end
+    for _, item in ipairs(value) do
+        if type(item) ~= "string" then return nil end
+    end
+    return value
+end
+
+-- { argument, values } of a well-formed when, or nil.
+local function read_when(when: any): any
+    if type(when) ~= "table" then return nil end
+    local argument, values, count = nil, nil, 0
+    for key, value in pairs(when) do
+        count = count + 1
+        argument, values = key, value
+    end
+    if count ~= 1 or type(argument) ~= "string" or argument == "" then return nil end
+    local list = string_list(values)
+    if not list then return nil end
+    local copy = {}
+    for index, item in ipairs(list) do copy[index] = item end
+    return { argument = argument, values = copy }
+end
+
+-- The sentence: a string, or (with a valid when) a map from listed values to strings.
+local function read_summary(summary: any, when: any): (any, string?)
+    local single = text(summary)
+    if single then return single, nil end
+    if type(summary) ~= "table" then
+        return nil, "meta.approval.summary must be a sentence or a map of sentences; the card uses its default line"
+    end
+    if not when then
+        return nil, "meta.approval.summary as a map needs a valid when; the card uses its default line"
+    end
+    local out, count = {}, 0
+    for key, value in pairs(summary) do
+        if type(key) ~= "string" or not text(value) then
+            return nil, "meta.approval.summary map values must be sentences; the card uses its default line"
+        end
+        out[key] = value
+        count = count + 1
+    end
+    if count == 0 then return nil, "meta.approval.summary map is empty; the card uses its default line" end
+    return out, nil
+end
+
+-- Returns { required, approve_all, tool_asks_user?, summary?, note?, when?,
+-- when_invalid, warnings }. approve_all nil means "tool option absent".
+function approval_meta.read(meta: any): any
+    local out: any = { required = false, approve_all = nil, when_invalid = false, warnings = {} }
+    local approval = type(meta) == "table" and meta.approval or nil
+    if approval == nil then return out end
+
+    if approval == true then
+        out.required = true
+        return out
+    end
+    if approval == false then return out end
+
+    if type(approval) == "string" then
+        if approval == approval_meta.SHORT_TOOL_ASKS_USER then
+            out.tool_asks_user = true
+            return out
+        end
+        out.required = true
+        if approval ~= approval_meta.SHORT_REQUIRED then
+            out.warnings[#out.warnings + 1] = "meta.approval '" .. approval
+                .. "' is not a known short form; the tool is treated as required"
+        end
+        return out
+    end
+
+    if type(approval) ~= "table" then
+        out.required = true
+        out.warnings[#out.warnings + 1] = "meta.approval must be a string or an object; the tool is treated as required"
+        return out
+    end
+
+    if approval.tool_asks_user ~= nil or approval.type == approval_meta.SHORT_TOOL_ASKS_USER then
+        out.required = true
+        out.warnings[#out.warnings + 1] = "meta.approval tool_asks_user accepts only the short string; the tool is treated as required"
+        return out
+    end
+
+    local unknown = {}
+    for key in pairs(approval) do
+        if not KNOWN_KEYS[key] then unknown[#unknown + 1] = tostring(key) end
+    end
+    table.sort(unknown)
+    for _, key in ipairs(unknown) do
+        out.warnings[#out.warnings + 1] = "meta.approval." .. key .. " is not known and is ignored"
+    end
+
+    local required = approval.required
+    if required == true then
+        out.required = true
+    elseif required ~= nil and required ~= false then
+        out.required = true
+        out.warnings[#out.warnings + 1] = "meta.approval.required must be a boolean; the tool is treated as required"
+    end
+
+    local approve_all = approval.approve_all
+    if approve_all == true or approve_all == false then
+        out.approve_all = approve_all
+    elseif approve_all ~= nil then
+        out.required = true
+        out.approve_all = false
+        out.warnings[#out.warnings + 1] = "meta.approval.approve_all must be a boolean; the tool is treated as required and Approve all is not offered"
+    end
+
+    if approval.when ~= nil then
+        out.required = true
+        out.when = read_when(approval.when)
+        if not out.when then
+            out.when_invalid = true
+            out.warnings[#out.warnings + 1] = "meta.approval.when must name one argument and a list of its values; every call asks"
+        end
+    end
+
+    if approval.summary ~= nil then
+        local summary, warning = read_summary(approval.summary, out.when)
+        out.summary = summary
+        if warning then out.warnings[#out.warnings + 1] = warning end
+    end
+
+    if approval.note ~= nil then
+        out.note = text(approval.note)
+        if not out.note then
+            out.warnings[#out.warnings + 1] = "meta.approval.note must be a non-empty string; it is not shown"
+        end
+    end
+    return out
+end
+
+-- The string members of a property's enum as a set, or nil when the schema
+-- declares no usable enum for `argument`.
+local function enum_of(input_schema: any, argument: string): {[string]: boolean}?
+    local properties = type(input_schema) == "table" and input_schema.properties or nil
+    local property = type(properties) == "table" and properties[argument] or nil
+    local enum = type(property) == "table" and property.enum or nil
+    if type(enum) ~= "table" or #enum == 0 then return nil end
+    local set = {}
+    for _, member in ipairs(enum) do
+        if type(member) == "string" then set[member] = true end
+    end
+    if next(set) == nil then return nil end
+    return set
+end
+
+-- Whether this call asks under a tool's meta. Returns the answer and, when
+-- the declaration could not be applied as written, a warning for the caller
+-- to log (the answer is then true).
+function approval_meta.asks(meta: any, args: any, input_schema: any): (boolean, string?)
+    local approval = approval_meta.read(meta)
+    if approval.tool_asks_user or not approval.required then return false, nil end
+    local when = approval.when
+    if not when then return true, nil end
+
+    local enum = enum_of(input_schema, when.argument)
+    if not enum then
+        return true, "meta.approval.when names '" .. when.argument
+            .. "', which has no enum in the tool's input schema; every call asks"
+    end
+    local listed = {}
+    for _, value in ipairs(when.values) do
+        if not enum[value] then
+            return true, "meta.approval.when lists '" .. value .. "', which is not in the enum of '"
+                .. when.argument .. "'; every call asks"
+        end
+        listed[value] = true
+    end
+
+    local value = type(args) == "table" and args[when.argument] or nil
+    if type(value) ~= "string" or not enum[value] then return true, nil end
+    return listed[value] == true, nil
+end
+
+-- The sentence template of one call: the single sentence, or the map's
+-- sentence for the call's `when` value. nil when the card uses its default line.
+function approval_meta.summary_for(approval: any, args: any): string?
+    if type(approval) ~= "table" then return nil end
+    local summary = approval.summary
+    if type(summary) == "string" then return summary end
+    if type(summary) ~= "table" or not approval.when or type(args) ~= "table" then return nil end
+    local value = args[approval.when.argument]
+    if type(value) ~= "string" then return nil end
+    local sentence = summary[value]
+    if type(sentence) == "string" then return sentence end
+    return nil
+end
+
+return approval_meta
