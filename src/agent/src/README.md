@@ -606,6 +606,61 @@ end
 
 Tools with `meta.exclusive = true` in their registry entry cancel all other concurrent tool calls in the same batch. Only one exclusive tool is allowed per batch.
 
+### Approval declaration
+
+A tool asks for the person's approval through `meta.approval`. The agent
+framework does not enforce it; a host such as `wippy/session` does, and reads
+it with `wippy.agent:approval_meta`, so every host applies the same rule.
+
+```yaml
+meta:
+  title: Send mail
+  approval:
+    required: true
+    summary: "Send mail to {to}: {subject}"
+    note: "Mail leaves the workspace and cannot be recalled."
+```
+
+An action tool that mixes harmless and destructive actions behind one argument
+asks only for the listed actions:
+
+```yaml
+meta:
+  input_schema:
+    type: object
+    properties:
+      action: { type: string, enum: [list_issues, create_issue, delete_issue] }
+  approval:
+    required: true
+    when: { action: [delete_issue] }
+    summary:
+      delete_issue: "Delete issue {id}"
+    note: "Deleting cannot be undone."
+```
+
+- `required`: `true` marks the tool. The short forms `approval: required` and
+  `approval: true` do the same; `approval: tool_asks_user` means the tool asks
+  through its own interface.
+- `approve_all`: `false` keeps every call asked even after Approve all.
+- `summary`: the card's sentence. `{name}` is a top-level argument, `{a.b}` and
+  `{items.0}` walk objects and arrays, `{{` and `}}` are literal braces. With
+  `when` it may be a map from a listed value to a sentence.
+- `note`: a short reason shown with the card.
+- `when`: one argument whose input schema declares an `enum`, and values from
+  it. A call asks when the argument is a listed value or anything other than
+  an exact member of the enum (missing, another type, other case, padded). A
+  `when` the schema does not back asks for every call. Keep `required: true`
+  beside `when`: hosts that predate `when` then ask for every action.
+
+`approval_meta.read(meta)` never fails: a malformed declaration asks (fails
+closed) and its warnings are returned for the host to log.
+`approval_meta.asks(meta, args, input_schema)` answers whether one call asks
+(the schema may be a table or JSON text). `approval_meta.summary_for(read, args)`
+and `approval_meta.note_for(read, args)` give the author's sentence template
+and note for one call; for a tool with `when` they answer only for a listed
+action, so any other call keeps the automatic line and the registry
+description.
+
 ## Traits
 
 Traits add reusable capabilities (prompt text, tools, delegates) to agents at compile time.

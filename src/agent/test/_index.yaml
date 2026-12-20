@@ -462,6 +462,24 @@ entries:
       turn_context: wippy.agent:turn_context
     method: run_tests
 
+  - name: approval_meta_test
+    kind: function.lua
+    meta:
+      name: Approval Meta Test
+      type: test
+      comment: Tests the reader of a tool's meta.approval and the rule for whether a call asks
+      group: Agent Framework
+      tags:
+        - approval
+        - tests
+    source: file://approval_meta_test.lua
+    modules:
+      - json
+    imports:
+      test: wippy.test:test
+      approval_meta: wippy.agent:approval_meta
+    method: run_tests
+
   - name: canonical_test
     kind: function.lua
     meta:

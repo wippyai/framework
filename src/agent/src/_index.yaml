@@ -58,6 +58,16 @@ entries:
       thinking: wippy.llm.util:thinking
       canonical: wippy.agent:canonical
 
+  # wippy.agent:approval_meta
+  - name: approval_meta
+    kind: library.lua
+    meta:
+      type: library
+      comment: Reads a tool's meta.approval (required, approve_all, summary, note, when) and decides whether one call asks for approval
+    source: file://approval_meta.lua
+    modules:
+      - json
+
   # wippy.agent:canonical
   - name: canonical
     kind: library.lua
