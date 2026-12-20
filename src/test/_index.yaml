@@ -151,12 +151,12 @@ entries:
     meta:
       comment: Address of an http.service entry, read once the supervisor reports it listening.
     source: file://http_address.lua
-    modules: [system]
+    modules: [channel, events, system, time]
 
   - name: gateway
     kind: http.service
     meta:
-      type: test
+      type: test_fixture
       comment: Ephemeral-port server the http_address suite starts and stops.
     addr: :0
     lifecycle:
