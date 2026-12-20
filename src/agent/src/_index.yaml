@@ -65,6 +65,8 @@ entries:
       type: library
       comment: Reads a tool's meta.approval (required, approve_all, summary, note, when) and decides whether one call asks for approval
     source: file://approval_meta.lua
+    modules:
+      - json
 
   # wippy.agent:canonical
   - name: canonical

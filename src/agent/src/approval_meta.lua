@@ -25,12 +25,19 @@
 --   - unknown object keys are ignored, so a tool written for a later phase
 --     still asks.
 --
--- asks(meta, args, input_schema) is the one rule for "does this call ask".
+-- asks(meta, args, input_schema) is the one rule for "does this call ask";
+-- the schema may be a table or JSON text.
 -- A `when` names one argument whose input schema declares a string `enum`,
 -- and values from that enum. The call asks when the argument is one of the
 -- listed values, or anything other than an exact member of the enum
 -- (missing, not a string, other case, padded). When the schema does not back
 -- the `when` (no enum, a listed value outside it), every call asks.
+--
+-- summary_for and note_for give the author's text for one call. For a tool
+-- with `when` they answer only for a listed action; any other call keeps the
+-- card's automatic line and the registry description.
+local json = require("json")
+
 local approval_meta = {}
 
 approval_meta.SHORT_REQUIRED = "required"
@@ -43,15 +50,18 @@ local function text(value: any): string?
     return value
 end
 
+-- The strings of a list whose keys are exactly 1..n, or nil.
 local function string_list(value: any): {string}?
     if type(value) ~= "table" then return nil end
     local count = 0
     for _ in pairs(value) do count = count + 1 end
-    if count == 0 or count ~= #value then return nil end
-    for _, item in ipairs(value) do
-        if type(item) ~= "string" then return nil end
+    if count == 0 then return nil end
+    local out = {}
+    for index = 1, count do
+        if type(value[index]) ~= "string" then return nil end
+        out[index] = value[index]
     end
-    return value
+    return out
 end
 
 -- { argument, values } of a well-formed when, or nil.
@@ -65,9 +75,7 @@ local function read_when(when: any): any
     if count ~= 1 or type(argument) ~= "string" or argument == "" then return nil end
     local list = string_list(values)
     if not list then return nil end
-    local copy = {}
-    for index, item in ipairs(list) do copy[index] = item end
-    return { argument = argument, values = copy }
+    return { argument = argument, values = list }
 end
 
 -- The sentence: a string, or (with a valid when) a map from listed values to strings.
@@ -181,8 +189,13 @@ function approval_meta.read(meta: any): any
 end
 
 -- The string members of a property's enum as a set, or nil when the schema
--- declares no usable enum for `argument`.
+-- (a table or JSON text) declares no usable enum for `argument`.
 local function enum_of(input_schema: any, argument: string): {[string]: boolean}?
+    if type(input_schema) == "string" then
+        local decoded, err = json.decode(input_schema)
+        if err then return nil end
+        input_schema = decoded
+    end
     local properties = type(input_schema) == "table" and input_schema.properties or nil
     local property = type(properties) == "table" and properties[argument] or nil
     local enum = type(property) == "table" and property.enum or nil
@@ -223,18 +236,45 @@ function approval_meta.asks(meta: any, args: any, input_schema: any): (boolean, 
     return listed[value] == true, nil
 end
 
+-- The listed `when` value of one call, or nil when the call's argument is
+-- not exactly one of the listed values (or the tool has no valid when).
+function approval_meta.when_value(approval: any, args: any): string?
+    local when = type(approval) == "table" and approval.when or nil
+    if type(when) ~= "table" or type(args) ~= "table" then return nil end
+    local value = args[when.argument]
+    if type(value) ~= "string" then return nil end
+    for _, listed in ipairs(when.values) do
+        if listed == value then return value end
+    end
+    return nil
+end
+
+-- Whether the author's sentence and note describe this call: always for a
+-- tool without when; for a tool with when, only for a listed action, so an
+-- unlisted or undeclared action never shows the text written for another.
+local function describes(approval: any, args: any): boolean
+    if type(approval) ~= "table" then return false end
+    if approval.when == nil and not approval.when_invalid then return true end
+    return approval_meta.when_value(approval, args) ~= nil
+end
+
 -- The sentence template of one call: the single sentence, or the map's
--- sentence for the call's `when` value. nil when the card uses its default line.
+-- sentence for the call's listed `when` value. nil when the card uses its
+-- default line.
 function approval_meta.summary_for(approval: any, args: any): string?
-    if type(approval) ~= "table" then return nil end
+    if not describes(approval, args) then return nil end
     local summary = approval.summary
     if type(summary) == "string" then return summary end
-    if type(summary) ~= "table" or not approval.when or type(args) ~= "table" then return nil end
-    local value = args[approval.when.argument]
-    if type(value) ~= "string" then return nil end
-    local sentence = summary[value]
+    if type(summary) ~= "table" then return nil end
+    local sentence = summary[approval_meta.when_value(approval, args)]
     if type(sentence) == "string" then return sentence end
     return nil
+end
+
+-- The author's note for one call, under the same rule as the sentence.
+function approval_meta.note_for(approval: any, args: any): string?
+    if not describes(approval, args) then return nil end
+    return approval.note
 end
 
 return approval_meta

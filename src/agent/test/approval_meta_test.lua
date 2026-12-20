@@ -196,6 +196,23 @@ local function define_tests()
             test.contains(undeclared_warning, "delete_project")
         end)
 
+        test.it("reads a schema given as JSON text", function()
+            local text = json.encode(ACTION_SCHEMA)
+            test.is_false(approval_meta.asks(action_meta(), { action = "list_issues" }, text))
+            test.is_true(approval_meta.asks(action_meta(), { action = "delete_issue" }, text))
+            test.is_true(approval_meta.asks(action_meta(), { action = "list_issues" }, "{not json"))
+        end)
+
+        test.it("fails closed on a when list with holes or extra keys", function()
+            local sparse = { [1] = "delete_issue", [2] = "delete_project", [4] = "list_issues", extra = "x" }
+            local read = approval_meta.read({ approval = { required = true, when = { action = sparse } } })
+            test.is_true(read.when_invalid)
+            test.is_true(approval_meta.asks({ approval = { required = true, when = { action = sparse } } },
+                { action = "list_issues" }, ACTION_SCHEMA))
+            local holed = { [1] = "delete_issue", [3] = "delete_project" }
+            test.is_true(approval_meta.read({ approval = { required = true, when = { action = holed } } }).when_invalid)
+        end)
+
         test.it("asks always for a malformed when", function()
             local meta = { approval = { required = true, when = { action = "delete_issue" } } }
             test.is_true(approval_meta.asks(meta, { action = "list_issues" }, ACTION_SCHEMA))
@@ -214,6 +231,25 @@ local function define_tests()
             test.is_nil(approval_meta.summary_for(read, { action = "delete_project" }))
             test.is_nil(approval_meta.summary_for(read, { action = 3 }))
             test.is_nil(approval_meta.summary_for(read, nil))
+        end)
+
+        test.it("gives an action tool's sentence and note only to its listed actions", function()
+            local read = approval_meta.read(action_meta({ summary = "Delete issue {id}", note = "Cannot be undone." }))
+            test.eq(approval_meta.summary_for(read, { action = "delete_issue", id = "7" }), "Delete issue {id}")
+            test.eq(approval_meta.note_for(read, { action = "delete_issue" }), "Cannot be undone.")
+            for _, args in ipairs({ { action = "list_issues" }, { action = "archive_all" },
+                { action = "delete_issue " }, {}, { action = 3 } }) do
+                test.is_nil(approval_meta.summary_for(read, args), tostring(args.action))
+                test.is_nil(approval_meta.note_for(read, args), tostring(args.action))
+            end
+            local map = approval_meta.read(action_meta({ summary = { list_issues = "List issues" } }))
+            test.is_nil(approval_meta.summary_for(map, { action = "list_issues" }), "a map key outside the listed values")
+            local broken = approval_meta.read({ approval = { required = true, when = "delete_issue",
+                summary = "Delete issue {id}", note = "Cannot be undone." } })
+            test.is_nil(approval_meta.summary_for(broken, { action = "delete_issue" }))
+            test.is_nil(approval_meta.note_for(broken, { action = "delete_issue" }))
+            local plain = approval_meta.read({ approval = { required = true, note = "Mail cannot be recalled." } })
+            test.eq(approval_meta.note_for(plain, { to = "a" }), "Mail cannot be recalled.")
         end)
 
         test.it("returns nothing without a sentence", function()

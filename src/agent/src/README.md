@@ -654,8 +654,12 @@ meta:
 
 `approval_meta.read(meta)` never fails: a malformed declaration asks (fails
 closed) and its warnings are returned for the host to log.
-`approval_meta.asks(meta, args, input_schema)` answers whether one call asks;
-`approval_meta.summary_for(read, args)` picks the call's sentence template.
+`approval_meta.asks(meta, args, input_schema)` answers whether one call asks
+(the schema may be a table or JSON text). `approval_meta.summary_for(read, args)`
+and `approval_meta.note_for(read, args)` give the author's sentence template
+and note for one call; for a tool with `when` they answer only for a listed
+action, so any other call keeps the automatic line and the registry
+description.
 
 ## Traits
 
