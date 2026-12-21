@@ -1,6 +1,7 @@
 local json = require("json")
 local funcs = require("funcs")
 local store = require("store")
+local registry = require("registry")
 
 type ToolRegistryEntry = {
     id: string,
@@ -49,9 +50,9 @@ tool_resolver._registry = nil
 
 tool_resolver.INPUT_SCHEMA_TTL = input_schema_ttl
 
--- Get registry - use injected registry or require it
-local function get_registry(): typeof(require("registry"))
-    return tool_resolver._registry or require("registry")
+-- Injected registry when set, the platform registry otherwise
+local function get_registry(): typeof(registry)
+    return tool_resolver._registry or registry
 end
 
 -- Extract the tool name without namespace

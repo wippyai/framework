@@ -1,5 +1,6 @@
 local ctx = require("ctx")
 local time = require("time")
+local attention_read = require("attention_read")
 
 local ui_action_tool = {}
 
@@ -161,7 +162,7 @@ local function execute(mode, args, inspection_name)
                 return unavailable(reason)
             end
             if inspection_name then
-                return require("attention_read").project(result, inspection_name)
+                return attention_read.project(result, inspection_name)
             end
             return result
         end
@@ -173,10 +174,9 @@ function ui_action_tool.highlight(args)
 end
 
 local function inspect_named(name, args)
-    local read = require("attention_read")
-    local call, err = read.normalize(name, args)
+    local call, err = attention_read.normalize(name, args)
     if not call then
-        local receipt = read.receipt(err, "wippy.agent.tools:" .. name)
+        local receipt = attention_read.receipt(err, "wippy.agent.tools:" .. name)
         receipt.invalid = true
         return receipt
     end
@@ -196,14 +196,13 @@ function ui_action_tool.attention_hit_test(args) return inspect_named("attention
 -- The guard keeps the refused call's own arguments for history and passes the
 -- refusal in tool context. The arguments are never read here.
 function ui_action_tool.attention_read_receipt(_args)
-    local read = require("attention_read")
     local refusal = ctx.get("attention_refusal")
     if type(refusal) ~= "table" then refusal = {} end
     local allowed = { ["history-unavailable"]=true, ["read-budget-exhausted"]=true,
         ["repair-budget-exhausted"]=true, ["one-read-per-batch"]=true, ["duplicate-read"]=true }
-    local reason = (allowed[refusal.reason] or read.validation_errors[refusal.reason]) and refusal.reason or "invalid-request"
-    local id = read.is_read(refusal.original_registry_id) and refusal.original_registry_id or nil
-    local receipt = read.receipt(reason, id)
+    local reason = (allowed[refusal.reason] or attention_read.validation_errors[refusal.reason]) and refusal.reason or "invalid-request"
+    local id = attention_read.is_read(refusal.original_registry_id) and refusal.original_registry_id or nil
+    local receipt = attention_read.receipt(reason, id)
     receipt.invalid = refusal.invalid == true
     return receipt
 end

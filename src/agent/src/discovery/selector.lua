@@ -1,4 +1,6 @@
 local json = require("json")
+local agent_registry = require("agent_registry")
+local llm = require("llm")
 
 type AgentInfo = {
     id: string,
@@ -44,11 +46,11 @@ agent_selector._agent_registry = nil
 agent_selector._llm = nil
 
 local function get_agent_registry(): any
-    return agent_selector._agent_registry or require("agent_registry")
+    return agent_selector._agent_registry or agent_registry
 end
 
 local function get_llm(): any
-    return agent_selector._llm or require("llm")
+    return agent_selector._llm or llm
 end
 
 function agent_selector.select_agent(user_prompt, class_name): (SelectionResult?, string?)
