@@ -242,7 +242,7 @@ Manages authentication tokens.
   kind: security.token_store
   store: session          # Store to use for tokens
   token_length: 32        # Token length in bytes
-  token_key: "${ENV_VAR}" # Key for token signing
+  token_key: "${env:TOKEN_KEY}" # Key for token signing
   default_expiration: 24h # Default token lifetime
 ```
 
@@ -463,12 +463,11 @@ meta:
 
 ## Environment Variable Interpolation
 
-Configuration values can reference environment variables:
+Configuration values can reference variables of the env registry (`env.variable` entries):
 
 ```yaml
-token_key: "${ENV_TOKEN_KEY:-default-value}"
+token_key: "${env:TOKEN_KEY|default-value}"
 ```
 
-This syntax allows for:
-- Reading from environment variable `ENV_TOKEN_KEY`
-- Providing a default value `default-value` if the variable is not set
+- `TOKEN_KEY` is the public name or the entry ID of a registered variable. An OS variable is read when an `env.variable` with an `env.storage.os` storage is registered for it.
+- `default-value` applies when the variable is not set. `${env:TOKEN_KEY}` without a default is an error then.
