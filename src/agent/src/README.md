@@ -613,7 +613,8 @@ approval is refused; every other tool runs.
 - `tool_caller:execute` checks each call. A refused call has no result and a
   typed error: kind `PERMISSION_DENIED`, `details.code`
   `tool_approval_required`, or `tool_approval_unchecked` when the tool's
-  registry entry can't be read.
+  registry entry can't be read, with the kind of the read error in
+  `details.cause`.
 - The host itself calls `tool_caller:set_approval_decided(true)` on the caller
   that runs the calls it has decided. `tool_caller.FEATURES.approval_guard` is
   `1` when the caller supports this.
@@ -627,7 +628,9 @@ local refused = approval_guard.check(context, function_id, args)
 if refused then return nil, refused end
 ```
 
-Without the key, `check` reads nothing and returns nil.
+Without the key, `check` reads nothing and returns nil. With it, `check` needs
+`registry.get` on the called entry. A module whose callers may lack that right
+asks from a private function that holds it, as an unreadable entry is refused.
 
 ### Exclusive Tools
 

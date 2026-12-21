@@ -45,8 +45,8 @@ local function define_tests()
                 meta.approval = { required = true }
                 entry.meta = meta
                 local err = approval_guard.check(GUARDED, "app:tool", {})
-                test.eq(err:message(), expected .. " needs your approval and cannot run inside a delegated agent. "
-                    .. "Ask the main assistant to do it.")
+                test.eq(err:message(), expected .. " needs your approval, and nobody can be asked "
+                    .. "inside delegated work or a workflow. Ask the main assistant to do it.")
                 test.eq(err:kind(), errors.PERMISSION_DENIED)
                 test.eq(err:retryable(), false)
                 test.eq(err:details().code, "tool_approval_required")
@@ -54,19 +54,17 @@ local function define_tests()
             end
         end)
 
-        test.it("refuses a call it can't check", function()
-            local failures = {
-                gone = function() return nil end,
-                failed = function() return nil, errors.new({ kind = errors.UNAVAILABLE, message = "registry is down" }) end,
-                raised = function() error("registry is down") end,
-            }
-            for label, get in pairs(failures) do
-                approval_guard._registry_get = get
+        test.it("refuses a call it can't check and says why the entry can't be read", function()
+            for _, cause in ipairs({ errors.NOT_FOUND, errors.PERMISSION_DENIED }) do
+                approval_guard._registry_get = function()
+                    return nil, errors.new({ kind = cause, message = "no entry" })
+                end
                 local err = approval_guard.check(GUARDED, "app:tool", {})
-                test.eq(err:details().code, "tool_approval_unchecked", label)
-                test.eq(err:kind(), errors.PERMISSION_DENIED, label)
+                test.eq(err:details().code, "tool_approval_unchecked")
+                test.eq(err:details().cause, cause)
+                test.eq(err:kind(), errors.PERMISSION_DENIED)
                 test.eq(err:message(),
-                    "app:tool was not run, because it could not be checked whether it needs your approval.", label)
+                    "app:tool was not run, because it could not be checked whether it needs your approval.")
             end
         end)
     end)

@@ -7,7 +7,7 @@ local tool_caller = require("tool_caller")
 
 local KEY = "tool_approval_guard"
 local MARKED, PLAIN, ACTIONS = "app:approval_marked_tool", "app:delay_tool", "app:approval_actions_tool"
-local REFUSED = "Send letter needs your approval and cannot run inside a delegated agent. "
+local REFUSED = "Send letter needs your approval, and nobody can be asked inside delegated work or a workflow. "
     .. "Ask the main assistant to do it."
 
 local function define_tests()

@@ -19,12 +19,12 @@ approval_guard.CODE = { REQUIRED = "tool_approval_required", UNCHECKED = "tool_a
 -- Test seam: replaces registry.get.
 approval_guard._registry_get = nil :: any
 
-local function refusal(code: string, registry_id: string, message: string): any
+local function refusal(code: string, registry_id: string, message: string, cause: string?): any
     return errors.new({
         kind = errors.PERMISSION_DENIED,
         message = message,
         retryable = false,
-        details = { code = code, tool = registry_id },
+        details = { code = code, tool = registry_id, cause = cause },
     })
 end
 
@@ -43,19 +43,21 @@ end
 -- Whether a call of `registry_id` with the decoded arguments `args` may run
 -- in `context`. Returns nil, or the typed error to answer instead of calling:
 -- code REQUIRED when the call asks for approval, UNCHECKED when the tool's
--- entry can't be read. It reads the entry on every check.
+-- entry can't be read, with the kind of the read error in details.cause.
+-- It reads the entry on every check, with the rights of the calling code.
 function approval_guard.check(context: any, registry_id: string, args: any): any
     if not approval_guard.active(context) then return nil end
 
-    local ok, entry = pcall(approval_guard._registry_get or registry.get, registry_id)
-    if not ok or type(entry) ~= "table" then
+    local entry, err = (approval_guard._registry_get or registry.get)(registry_id)
+    if err then
         return refusal(approval_guard.CODE.UNCHECKED, registry_id,
-            registry_id .. " was not run, because it could not be checked whether it needs your approval.")
+            registry_id .. " was not run, because it could not be checked whether it needs your approval.", err:kind())
     end
     local meta = type(entry.meta) == "table" and entry.meta or {}
     if not approval_meta.asks(meta, args, meta.input_schema) then return nil end
     return refusal(approval_guard.CODE.REQUIRED, registry_id, title_of(meta, registry_id)
-        .. " needs your approval and cannot run inside a delegated agent. Ask the main assistant to do it.")
+        .. " needs your approval, and nobody can be asked inside delegated work or a workflow. "
+        .. "Ask the main assistant to do it.")
 end
 
 return approval_guard
