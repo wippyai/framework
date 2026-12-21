@@ -348,6 +348,24 @@ entries:
       attention_guard: wippy.agent.traits:attention_guard
     method: run_tests
 
+  # app:tools_caller_approval_guard_test
+  - name: tools_caller_approval_guard_test
+    kind: function.lua
+    meta:
+      name: Tool Caller Approval Guard Test
+      type: test
+      comment: Tests that the caller refuses a tool that asks for approval when the approval guard is in the call context
+      group: Agent Framework
+      tags:
+        - tools
+        - approval
+        - tests
+    source: file://tools/caller_approval_guard_test.lua
+    imports:
+      test: wippy.test:test
+      tool_caller: wippy.agent.tools:caller
+    method: run_tests
+
   # app:tools_attention_context_test
   - name: tools_attention_context_test
     kind: function.lua
@@ -528,6 +546,53 @@ entries:
             }
           },
           "required": [],
+          "additionalProperties": false
+        }
+    source: file://tools/delay_tool.lua
+    modules:
+      - time
+      - ctx
+    method: delayed_echo
+
+  # app:approval_marked_tool
+  - name: approval_marked_tool
+    kind: function.lua
+    meta:
+      title: Send letter
+      type: tool
+      comment: The delayed echo as a tool that asks for approval - for testing only
+      group: Testing
+      approval: required
+      input_schema: |
+        {
+          "type": "object",
+          "properties": { "message": { "type": "string" }, "delay_ms": { "type": "number" } },
+          "additionalProperties": false
+        }
+    source: file://tools/delay_tool.lua
+    modules:
+      - time
+      - ctx
+    method: delayed_echo
+
+  # app:approval_actions_tool
+  - name: approval_actions_tool
+    kind: function.lua
+    meta:
+      title: Manage letters
+      type: tool
+      comment: The delayed echo as a tool that asks for approval only for one action - for testing only
+      group: Testing
+      approval:
+        required: true
+        when: { action: [delete] }
+      input_schema: |
+        {
+          "type": "object",
+          "properties": {
+            "action": { "type": "string", "enum": ["list", "delete"] },
+            "message": { "type": "string" }
+          },
           "additionalProperties": false
         }
     source: file://tools/delay_tool.lua
