@@ -665,19 +665,32 @@ meta:
   approval:
     required: true
     when: { action: [delete_issue] }
+    title:
+      delete_issue: "Delete issue"
     summary:
-      delete_issue: "Delete issue {id}"
-    note: "Deleting cannot be undone."
+      delete_issue: "Delete issue {id:name}"
+    note:
+      delete_issue: "Deleting cannot be undone."
+    names: app.issues:approval_names
 ```
 
 - `required`: `true` marks the tool. The short forms `approval: required` and
   `approval: true` do the same; `approval: tool_asks_user` means the tool asks
   through its own interface.
 - `approve_all`: `false` keeps every call asked even after Approve all.
+- `title`: what the card asks for, in place of the tool's title.
 - `summary`: the card's sentence. `{name}` is a top-level argument, `{a.b}` and
-  `{items.0}` walk objects and arrays, `{{` and `}}` are literal braces. With
-  `when` it may be a map from a listed value to a sentence.
+  `{items.0}` walk objects and arrays, `{{` and `}}` are literal braces.
+  `{id:name}` shows the name of the object the argument refers to.
 - `note`: a short reason shown with the card.
+- With `when`, `title`, `summary` and `note` may each be a map from a listed
+  value to its text.
+- `names`: the id of a function that names the objects the arguments refer to.
+  A host calls it with `{ registry_id, args }` as the person who is asked; it
+  answers a map from argument path to name, for example
+  `{ id = "Login fails on Safari" }`, and leaves out what it can't name; the
+  sentence then shows the argument and says that its name is not available. A
+  name is only shown. It takes no part in the decision or in the call.
 - `when`: one argument whose input schema declares an `enum`, and values from
   it. A call asks when the argument is a listed value or anything other than
   an exact member of the enum (missing, another type, other case, padded). A
@@ -687,11 +700,11 @@ meta:
 `approval_meta.read(meta)` never fails: a malformed declaration asks (fails
 closed) and its warnings are returned for the host to log.
 `approval_meta.asks(meta, args, input_schema)` answers whether one call asks
-(the schema may be a table or JSON text). `approval_meta.summary_for(read, args)`
-and `approval_meta.note_for(read, args)` give the author's sentence template
-and note for one call; for a tool with `when` they answer only for a listed
-action, so any other call keeps the automatic line and the registry
-description.
+(the schema may be a table or JSON text). `approval_meta.title_for(read, args)`,
+`approval_meta.summary_for(read, args)` and `approval_meta.note_for(read, args)`
+give the author's title, sentence template and note for one call; for a tool
+with `when` they answer only for a listed action, so any other call keeps the
+tool's title, the automatic line and the registry description.
 
 ## Traits
 

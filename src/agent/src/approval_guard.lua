@@ -34,7 +34,9 @@ local function unchecked(registry_id: string, cause: string?): any
         registry_id .. " was not run, because it could not be checked whether it needs your approval.", cause)
 end
 
-local function title_of(meta: any, registry_id: string): string
+local function title_of(meta: any, registry_id: string, args: any): string
+    local title = approval_meta.title_for(approval_meta.read(meta), args)
+    if title then return title end
     for _, key in ipairs({ "title", "name" }) do
         if type(meta[key]) == "string" and meta[key] ~= "" then return meta[key] end
     end
@@ -60,7 +62,7 @@ function approval_guard.check(context: any, registry_id: string, args: any): any
     end
     local meta = type(entry.meta) == "table" and entry.meta or {}
     if not approval_meta.asks(meta, args, meta.input_schema) then return nil end
-    return refusal(approval_guard.CODE.REQUIRED, registry_id, title_of(meta, registry_id)
+    return refusal(approval_guard.CODE.REQUIRED, registry_id, title_of(meta, registry_id, args)
         .. " needs your approval, and nobody can be asked inside delegated work or a workflow. "
         .. "Ask the main assistant to do it.")
 end

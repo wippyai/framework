@@ -8,9 +8,13 @@
 --   approval:                                object form
 --     required: true
 --     approve_all: true | false              whether Approve all may cover the tool
---     summary: "Send mail to {to}: {subject}"   the card's sentence (a template), or a
---                                            map from a `when` value to a sentence
+--     title: "Send the offer"                what the card asks for, instead of the tool's title
+--     summary: "Send mail to {to}: {subject}"   the card's sentence (a template)
 --     note: "Mail cannot be recalled."       a short reason shown with the card
+--                                            title, summary and note may each be a map from a
+--                                            `when` value to its text
+--     names: "app.mail:approval_names"       a function that names the objects the arguments
+--                                            refer to, for {id:name} in the sentence
 --     when: { action: [delete_issue] }       ask only when this argument is one of the values
 --
 -- read() never fails: tool metadata belongs to the tool author, and a mistake
@@ -21,7 +25,8 @@
 --     present; a non-boolean `required` marks it;
 --   - a non-boolean `approve_all` marks the tool and reads as false;
 --   - a malformed `when` marks the tool for every call (when_invalid);
---   - a malformed `summary` or `note` is dropped; the card uses its default text;
+--   - a malformed `title`, `summary` or `note` is dropped; the card uses its default text;
+--   - a malformed `names` is dropped; the card shows the arguments as they are;
 --   - unknown object keys are ignored, so a tool written for a later phase
 --     still asks.
 --
@@ -43,7 +48,7 @@ local approval_meta = {}
 approval_meta.SHORT_REQUIRED = "required"
 approval_meta.SHORT_TOOL_ASKS_USER = "tool_asks_user"
 
-local KNOWN_KEYS = { required = true, approve_all = true, summary = true, note = true, when = true }
+local KNOWN_KEYS = { required = true, approve_all = true, title = true, summary = true, note = true, names = true, when = true }
 
 local function text(value: any): string?
     if type(value) ~= "string" or not value:match("%S") then return nil end
@@ -78,30 +83,35 @@ local function read_when(when: any): any
     return { argument = argument, values = list }
 end
 
--- The sentence: a string, or (with a valid when) a map from listed values to strings.
-local function read_summary(summary: any, when: any): (any, string?)
-    local single = text(summary)
+-- What the card does without a text the author got wrong.
+local FALLBACK = {
+    title = "the card uses the tool's title",
+    summary = "the card uses its default line",
+    note = "it is not shown",
+}
+
+-- A text of the card: a string, or (with a valid when) a map from listed
+-- values to strings.
+local function read_text(field: string, value: any, when: any): (any, string?)
+    local single = text(value)
     if single then return single, nil end
-    if type(summary) ~= "table" then
-        return nil, "meta.approval.summary must be a sentence or a map of sentences; the card uses its default line"
-    end
-    if not when then
-        return nil, "meta.approval.summary as a map needs a valid when; the card uses its default line"
-    end
+    local name, fallback = "meta.approval." .. field, "; " .. FALLBACK[field]
+    if type(value) ~= "table" then return nil, name .. " must be a text or a map of texts" .. fallback end
+    if not when then return nil, name .. " as a map needs a valid when" .. fallback end
     local out, count = {}, 0
-    for key, value in pairs(summary) do
-        if type(key) ~= "string" or not text(value) then
-            return nil, "meta.approval.summary map values must be sentences; the card uses its default line"
+    for key, item in pairs(value) do
+        if type(key) ~= "string" or not text(item) then
+            return nil, name .. " map values must be texts" .. fallback
         end
-        out[key] = value
+        out[key] = item
         count = count + 1
     end
-    if count == 0 then return nil, "meta.approval.summary map is empty; the card uses its default line" end
+    if count == 0 then return nil, name .. " map is empty" .. fallback end
     return out, nil
 end
 
--- Returns { required, approve_all, tool_asks_user?, summary?, note?, when?,
--- when_invalid, warnings }. approve_all nil means "tool option absent".
+-- Returns { required, approve_all, tool_asks_user?, title?, summary?, note?,
+-- names?, when?, when_invalid, warnings }. approve_all nil means "tool option absent".
 function approval_meta.read(meta: any): any
     local out: any = { required = false, approve_all = nil, when_invalid = false, warnings = {} }
     local approval = type(meta) == "table" and meta.approval or nil
@@ -173,17 +183,19 @@ function approval_meta.read(meta: any): any
         end
     end
 
-    if approval.summary ~= nil then
-        local summary, warning = read_summary(approval.summary, out.when)
-        out.summary = summary
-        if warning then out.warnings[#out.warnings + 1] = warning end
+    for _, field in ipairs({ "title", "summary", "note" }) do
+        if approval[field] ~= nil then
+            local value, warning = read_text(field, approval[field], out.when)
+            out[field] = value
+            if warning then out.warnings[#out.warnings + 1] = warning end
+        end
     end
 
-    if approval.note ~= nil then
-        out.note = text(approval.note)
-        if not out.note then
-            out.warnings[#out.warnings + 1] = "meta.approval.note must be a non-empty string; it is not shown"
-        end
+    local names = approval.names
+    if type(names) == "string" and names:match("^[^%s:]+:[^%s:]+$") then
+        out.names = names
+    elseif names ~= nil then
+        out.warnings[#out.warnings + 1] = "meta.approval.names must be the id of a function; the card shows the arguments as they are"
     end
     return out
 end
@@ -249,7 +261,7 @@ function approval_meta.when_value(approval: any, args: any): string?
     return nil
 end
 
--- Whether the author's sentence and note describe this call: always for a
+-- Whether the author's texts describe this call: always for a
 -- tool without when; for a tool with when, only for a listed action, so an
 -- unlisted or undeclared action never shows the text written for another.
 local function describes(approval: any, args: any): boolean
@@ -258,23 +270,29 @@ local function describes(approval: any, args: any): boolean
     return approval_meta.when_value(approval, args) ~= nil
 end
 
--- The sentence template of one call: the single sentence, or the map's
--- sentence for the call's listed `when` value. nil when the card uses its
--- default line.
-function approval_meta.summary_for(approval: any, args: any): string?
+-- The author's text of one call: the single text, or the map's text for the
+-- call's listed `when` value. nil when the card uses its default text.
+local function text_for(approval: any, field: string, args: any): string?
     if not describes(approval, args) then return nil end
-    local summary = approval.summary
-    if type(summary) == "string" then return summary end
-    if type(summary) ~= "table" then return nil end
-    local sentence = summary[approval_meta.when_value(approval, args)]
-    if type(sentence) == "string" then return sentence end
+    local value = approval[field]
+    if type(value) == "table" then value = value[approval_meta.when_value(approval, args)] end
+    if type(value) == "string" then return value end
     return nil
 end
 
--- The author's note for one call, under the same rule as the sentence.
+-- What the card asks for, or nil for the tool's own title.
+function approval_meta.title_for(approval: any, args: any): string?
+    return text_for(approval, "title", args)
+end
+
+-- The sentence template of one call.
+function approval_meta.summary_for(approval: any, args: any): string?
+    return text_for(approval, "summary", args)
+end
+
+-- The author's note for one call.
 function approval_meta.note_for(approval: any, args: any): string?
-    if not describes(approval, args) then return nil end
-    return approval.note
+    return text_for(approval, "note", args)
 end
 
 return approval_meta
