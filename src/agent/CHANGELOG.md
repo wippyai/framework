@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.5.23](https://github.com/wippyai/framework/compare/agent-v0.5.22...agent-v0.5.23) (2026-12-20)
+
+
+### Features
+
+* **agent:** one reader for tool approval declarations with card sentence, note and when ([#369](https://github.com/wippyai/framework/issues/369)) ([3c1d3da](https://github.com/wippyai/framework/commit/3c1d3dab46f1ac1a03de73ffb99dab7ed131bac8))
+
+## [0.5.22](https://github.com/wippyai/framework/compare/agent-v0.5.21...agent-v0.5.22) (2026-12-19)
+
+
+### Features
+
+* **agent:** expose the raw agent spec lookup and the loaded agent's traits ([#359](https://github.com/wippyai/framework/issues/359)) ([42121ee](https://github.com/wippyai/framework/commit/42121eeae7152b38a6beba17024d28a3d504189c))
+
+## [0.5.21](https://github.com/wippyai/framework/compare/agent-v0.5.20...agent-v0.5.21) (2026-12-19)
+
+
+### Bug Fixes
+
+* **agent:** hand the model override to the agent resolver ([#351](https://github.com/wippyai/framework/issues/351)) ([2b79c1e](https://github.com/wippyai/framework/commit/2b79c1e08eacf2328998519843f068098a160ee4))
+* **agent:** keep the typed resolver error behind the agent load failure ([#350](https://github.com/wippyai/framework/issues/350)) ([ba66dcd](https://github.com/wippyai/framework/commit/ba66dcd78b224d40218ac546bc71f5cf3c738bd7))
+
 ## [0.5.20](https://github.com/wippyai/framework/compare/agent-v0.5.19...agent-v0.5.20) (2026-12-11)
 
 

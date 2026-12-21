@@ -3,6 +3,7 @@ local compiler = require("compiler")
 local agent = require("agent")
 local contract = require("contract")
 local security = require("security")
+local error_context = require("error_context")
 
 type ToolSpec = string | { id: string, alias: string?, description: string?, context: table? }
 type DelegateSpec = { id: string, name: string?, rule: string?, schema: table?, context: table? }
@@ -99,7 +100,7 @@ local function get_resolver(): (any?, string?)
     return instance, nil
 end
 
-local function resolve_agent_via_contract(agent_id: string): (table?, string?)
+local function resolve_agent_via_contract(agent_id: string, model: string?): (table?, string | error?)
     local resolver, resolver_err = get_resolver()
     if resolver_err then
         return nil, resolver_err
@@ -108,9 +109,9 @@ local function resolve_agent_via_contract(agent_id: string): (table?, string?)
         return nil, nil
     end
 
-    local spec, resolve_err = resolver:resolve({ agent_id = agent_id })
+    local spec, resolve_err = resolver:resolve({ agent_id = agent_id, model = model })
     if resolve_err then
-        return nil, "failed to resolve agent: " .. tostring(resolve_err)
+        return nil, error_context.prefix(resolve_err, "failed to resolve agent: ")
     end
     if not spec then
         return nil, nil
@@ -191,6 +192,7 @@ function agent_context.new(config: {
     self.current_agent = nil
     self.current_agent_id = nil
     self.current_model = nil
+    self.current_traits = nil
 
     self.additional_tools = {}
     self.additional_delegates = {}
@@ -225,6 +227,7 @@ local function clear_current_agent(self: any)
     self.current_agent = nil
     self.current_agent_id = nil
     self.current_model = nil
+    self.current_traits = nil
 end
 
 function agent_context:add_tools(tool_specs): any
@@ -371,7 +374,30 @@ function agent_context:update_context(context_updates: {[string]: any}?): any
     return self
 end
 
-function agent_context:load_agent(agent_spec_or_id: string | table, options: LoadOptions?): (any?, string?)
+-- Raw spec of an agent by ID or name: the agent resolver contract first, the
+-- registry second. Returns (nil, err) when no source knows the agent.
+function agent_context.get_raw_spec(agent_id: string, model: string?): (table?, string | error?)
+    local raw_spec, resolver_err = resolve_agent_via_contract(agent_id, model)
+    if resolver_err then
+        return nil, resolver_err
+    end
+    if raw_spec then
+        return raw_spec, nil
+    end
+
+    local registry = get_agent_registry()
+    local err
+    raw_spec, err = registry.get_by_id(tostring(agent_id))
+    if not raw_spec then
+        raw_spec, err = registry.get_by_name(tostring(agent_id))
+    end
+    if not raw_spec then
+        return nil, "Failed to load agent '" .. tostring(agent_id) .. "': " .. (err or "not found")
+    end
+    return raw_spec, nil
+end
+
+function agent_context:load_agent(agent_spec_or_id: string | table, options: LoadOptions?): (any?, string | error?)
     if not agent_spec_or_id then
         return nil, "Agent spec or identifier is required"
     end
@@ -387,22 +413,10 @@ function agent_context:load_agent(agent_spec_or_id: string | table, options: Loa
     else
         agent_identifier = agent_spec_or_id
 
-        local resolver_err
-        raw_spec, resolver_err = resolve_agent_via_contract(agent_identifier)
-        if resolver_err then
-            return nil, resolver_err
-        end
-
+        local spec_err
+        raw_spec, spec_err = agent_context.get_raw_spec(agent_identifier, model_override)
         if not raw_spec then
-            local registry = get_agent_registry()
-            local err
-            raw_spec, err = registry.get_by_id(tostring(agent_identifier))
-            if not raw_spec then
-                raw_spec, err = registry.get_by_name(tostring(agent_identifier))
-            end
-            if not raw_spec then
-                return nil, "Failed to load agent '" .. agent_identifier .. "': " .. (err or "not found")
-            end
+            return nil, spec_err
         end
     end
 
@@ -467,8 +481,16 @@ function agent_context:load_agent(agent_spec_or_id: string | table, options: Loa
     self.current_agent = agent_instance
     self.current_agent_id = agent_identifier
     self.current_model = compiled_spec.model
+    self.current_traits = copy_list(raw_spec.traits or {})
 
     return agent_instance, nil
+end
+
+-- The raw trait list the current agent was compiled from: the list of the
+-- spec that load_agent resolved (resolver contract first, registry second)
+-- with any active trait overlay applied. nil while no agent is loaded.
+function agent_context:get_current_traits(): any?
+    return self.current_traits
 end
 
 function agent_context:get_current_agent(): (any?, string?)
@@ -478,7 +500,7 @@ function agent_context:get_current_agent(): (any?, string?)
     return self.current_agent, nil
 end
 
-function agent_context:switch_to_agent(agent_identifier: string | table, options: LoadOptions?): (boolean, string?)
+function agent_context:switch_to_agent(agent_identifier: string | table, options: LoadOptions?): (boolean, string | error?)
     if not agent_identifier then
         return false, "Agent spec or identifier is required"
     end
@@ -506,7 +528,7 @@ function agent_context:switch_to_agent(agent_identifier: string | table, options
     return true, nil
 end
 
-function agent_context:switch_to_model(model_name: string?): (boolean, string?)
+function agent_context:switch_to_model(model_name: string?): (boolean, string | error?)
     if not model_name or model_name == "" then
         return false, "Model name is required"
     end

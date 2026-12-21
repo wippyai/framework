@@ -602,9 +602,96 @@ end
   `tool_calls` unchanged and the complete `tool_results`, and the return value
   holds both real and precomputed results.
 
+### Approval guard
+
+A host that asks a person before some tools run (`meta.approval`) can't ask
+inside the work a call starts: a delegated agent, a workflow, a code run. It
+sets the context key `tool_approval_guard` (a table) on the calls it releases.
+Whatever those calls start inherits the context, and there a tool that asks for
+approval is refused; every other tool runs.
+
+- `tool_caller:execute` checks each call. A refused call has no result and a
+  typed error: kind `PERMISSION_DENIED`, `details.code`
+  `tool_approval_required`, or `tool_approval_unchecked` when the tool's
+  registry entry can't be read, with the kind of the read error in
+  `details.cause`.
+- The host itself calls `tool_caller:set_approval_decided(true)` on the caller
+  that runs the calls it has decided. `tool_caller.FEATURES.approval_guard` is
+  `1` when the caller supports this.
+- The key counts as set whatever its value. A module that merges contexts or
+  stores them for a later process must keep it.
+- A module that calls registry functions without the tool caller asks
+  `wippy.agent:approval_guard` first:
+
+```lua
+local refused = approval_guard.ask(context, function_id, args)
+if refused then return nil, refused end
+```
+
+Without the key, `ask` reads nothing and returns nil. With it, the private
+function `wippy.agent:approval_check` reads the called entry with a right of its
+own, so the caller needs no `registry.get` on it. The host must allow its users
+`funcs.call` on `wippy.agent:approval_check`; without it every guarded call that
+asks this way is refused with `tool_approval_unchecked`.
+
 ### Exclusive Tools
 
 Tools with `meta.exclusive = true` in their registry entry cancel all other concurrent tool calls in the same batch. Only one exclusive tool is allowed per batch.
+
+### Approval declaration
+
+A tool asks for the person's approval through `meta.approval`. The agent
+framework does not enforce it; a host such as `wippy/session` does, and reads
+it with `wippy.agent:approval_meta`, so every host applies the same rule.
+
+```yaml
+meta:
+  title: Send mail
+  approval:
+    required: true
+    summary: "Send mail to {to}: {subject}"
+    note: "Mail leaves the workspace and cannot be recalled."
+```
+
+An action tool that mixes harmless and destructive actions behind one argument
+asks only for the listed actions:
+
+```yaml
+meta:
+  input_schema:
+    type: object
+    properties:
+      action: { type: string, enum: [list_issues, create_issue, delete_issue] }
+  approval:
+    required: true
+    when: { action: [delete_issue] }
+    summary:
+      delete_issue: "Delete issue {id}"
+    note: "Deleting cannot be undone."
+```
+
+- `required`: `true` marks the tool. The short forms `approval: required` and
+  `approval: true` do the same; `approval: tool_asks_user` means the tool asks
+  through its own interface.
+- `approve_all`: `false` keeps every call asked even after Approve all.
+- `summary`: the card's sentence. `{name}` is a top-level argument, `{a.b}` and
+  `{items.0}` walk objects and arrays, `{{` and `}}` are literal braces. With
+  `when` it may be a map from a listed value to a sentence.
+- `note`: a short reason shown with the card.
+- `when`: one argument whose input schema declares an `enum`, and values from
+  it. A call asks when the argument is a listed value or anything other than
+  an exact member of the enum (missing, another type, other case, padded). A
+  `when` the schema does not back asks for every call. Keep `required: true`
+  beside `when`: hosts that predate `when` then ask for every action.
+
+`approval_meta.read(meta)` never fails: a malformed declaration asks (fails
+closed) and its warnings are returned for the host to log.
+`approval_meta.asks(meta, args, input_schema)` answers whether one call asks
+(the schema may be a table or JSON text). `approval_meta.summary_for(read, args)`
+and `approval_meta.note_for(read, args)` give the author's sentence template
+and note for one call; for a tool with `when` they answer only for a listed
+action, so any other call keeps the automatic line and the registry
+description.
 
 ## Traits
 

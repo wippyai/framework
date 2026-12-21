@@ -18,6 +18,7 @@ entries:
       - contract
     imports:
       tools: wippy.agent.discovery:tools
+      approval_guard: wippy.agent:approval_guard
       behavior_controls: wippy.agent:behavior_controls
       execution_authority: wippy.agent.tools:execution_authority
 

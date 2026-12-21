@@ -12,24 +12,31 @@ local function run(args)
         else
             local message = result.value
             local payload = message:payload():data()
-            if args.config.runtime_drain_fixture then
-                local topic = message:topic()
-                if topic == "hold" then busy = true end
-                if topic == "shutdown" then shutdowns = shutdowns + 1; retiring = true end
-                if topic == "resume" then retiring = false end
-                if topic == "release" then busy = false end
-                if topic == "forge_retire" then
-                    assert(process.send(args.user_hub_pid, "hub.retire", {}))
-                end
-                assert(process.send(observer, "relay.runtime.lifecycle", {
-                    pid = process.pid(), topic = topic, busy = busy, shutdowns = shutdowns,
+            if message:topic() == "monitor" then
+                local monitored, monitor_err = process.monitor(payload.conn_pid)
+                assert(process.send(args.user_hub_pid, "relay.runtime.response", {
+                    topic = "monitor", monitored = monitored == true, error = monitor_err and tostring(monitor_err) or nil,
                 }))
-                if retiring and not busy then break end
+            else
+                if args.config.runtime_drain_fixture then
+                    local topic = message:topic()
+                    if topic == "hold" then busy = true end
+                    if topic == "shutdown" then shutdowns = shutdowns + 1; retiring = true end
+                    if topic == "resume" then retiring = false end
+                    if topic == "release" then busy = false end
+                    if topic == "forge_retire" then
+                        assert(process.send(args.user_hub_pid, "hub.retire", {}))
+                    end
+                    assert(process.send(observer, "relay.runtime.lifecycle", {
+                        pid = process.pid(), topic = topic, busy = busy, shutdowns = shutdowns,
+                    }))
+                    if retiring and not busy then break end
+                end
+                assert(process.send(args.user_hub_pid, "relay.runtime.response", {
+                    topic = message:topic(), from = message:from(), plugin_pid = process.pid(),
+                    user_id = args.user_id, user_metadata = args.user_metadata, payload = payload,
+                }))
             end
-            assert(process.send(args.user_hub_pid, "relay.runtime.response", {
-                topic = message:topic(), from = message:from(), plugin_pid = process.pid(),
-                user_id = args.user_id, user_metadata = args.user_metadata, payload = payload,
-            }))
         end
     end
     return { status = "stopped" }

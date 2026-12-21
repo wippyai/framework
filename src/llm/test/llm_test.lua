@@ -1127,6 +1127,35 @@ local function define_tests()
                 test.contains(err:message(), "Model or class not found")
             end)
 
+            it("returns the message of a bound resolver's typed not-found refusal with the same kind", function()
+                llm._model_resolver = {
+                    resolve = function(self, args)
+                        return nil, errors.new({ kind = errors.NOT_FOUND, message = "No model is set up for the class" })
+                    end
+                }
+
+                local card, err = llm.resolve_model("premium")
+
+                test.is_nil(card)
+                test.eq(err:kind(), errors.NOT_FOUND)
+                test.is_false(err:retryable())
+                test.eq(err:message(), "No model is set up for the class")
+            end)
+
+            it("falls through to discovery when a bound resolver returns an untyped error", function()
+                llm._model_resolver = {
+                    resolve = function(self, args)
+                        return nil, "Model or class not found: " .. args.model
+                    end
+                }
+
+                local card, err = llm.resolve_model("nonexistent")
+
+                test.is_nil(card)
+                test.eq(err:kind(), errors.NOT_FOUND)
+                test.eq(err:message(), "Model or class not found: nonexistent")
+            end)
+
             it("should prefer the model resolver contract when bound", function()
                 llm._model_resolver = {
                     resolve = function(self, args)

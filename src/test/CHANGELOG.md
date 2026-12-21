@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.25](https://github.com/wippyai/framework/compare/test-v0.4.24...test-v0.4.25) (2026-12-20)
+
+
+### Bug Fixes
+
+* **test:** http_address waits for the address an http service reports ([#367](https://github.com/wippyai/framework/issues/367)) ([ca34baa](https://github.com/wippyai/framework/commit/ca34baa8810cbaf1ea9a5a4a027e468082a1e3d8))
+
 ## [0.4.24](https://github.com/wippyai/framework/compare/test-v0.4.23...test-v0.4.24) (2026-10-26)
 
 

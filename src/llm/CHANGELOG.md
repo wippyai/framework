@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.34](https://github.com/wippyai/framework/compare/llm-v0.5.33...llm-v0.5.34) (2026-12-19)
+
+
+### Bug Fixes
+
+* **llm:** a bound resolver's typed not-found refusal supplies the not-found message ([#355](https://github.com/wippyai/framework/issues/355)) ([3e6aa3a](https://github.com/wippyai/framework/commit/3e6aa3a48fd11c2a313be4a16b3dca8ef89cda6b))
+
 ## [0.5.33](https://github.com/wippyai/framework/compare/llm-v0.5.32...llm-v0.5.33) (2026-12-11)
 
 

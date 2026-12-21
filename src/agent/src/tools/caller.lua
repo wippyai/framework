@@ -2,6 +2,7 @@ local json = require("json")
 local tools = require("tools")
 local funcs = require("funcs")
 local contract = require("contract")
+local approval_guard = require("approval_guard")
 local execution_authority = require("execution_authority")
 local behavior_controls = require("behavior_controls")
 
@@ -228,6 +229,7 @@ function tool_caller.new(): any
     self.last_tool_calls = {}
     self.runtime_context_resolver = nil
     self.result_listener = nil
+    self.approval_decided = false
     return self
 end
 
@@ -271,6 +273,13 @@ function tool_caller:set_runtime_context_resolver(resolver: any?): any
         error("runtime context resolver must be a function or nil")
     end
     self.runtime_context_resolver = resolver
+    return self
+end
+
+-- A host that asks for approvals itself has decided every call it executes, so
+-- the approval guard in the context is for the work those calls start.
+function tool_caller:set_approval_decided(decided: boolean): any
+    self.approval_decided = decided == true
     return self
 end
 
@@ -719,6 +728,11 @@ local function prepare_call(self: any, call_id: any, tool_call: any, context: ta
         merged_context[k] = v
     end
 
+    if not self.approval_decided then
+        local refused = approval_guard.check(merged_context, tostring(tool_call.registry_id), args)
+        if refused then return nil, nil, { result = nil, error = refused, tool_call = tool_call } end
+    end
+
     local ctx_executor, executor_err = execution_executor(self, merged_context, tostring(tool_call.registry_id), batch)
     if not ctx_executor then
         return nil, nil, { result = nil, error = executor_err, tool_call = tool_call }
@@ -1021,6 +1035,6 @@ tool_caller.OUTCOME_STATE = OUTCOME_STATE
 tool_caller.OUTCOME_REASON = OUTCOME_REASON
 tool_caller.RUNTIME_CONTEXT_TOOL_IDS = RUNTIME_CONTEXT_TOOL_IDS
 -- Optional execute features, so callers can detect support before using them.
-tool_caller.FEATURES = { precomputed_results = 1 }
+tool_caller.FEATURES = { precomputed_results = 1, approval_guard = 1 }
 
 return tool_caller

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.62](https://github.com/wippyai/framework/compare/facade-v0.6.61...facade-v0.6.62) (2026-12-19)
+
+
+### Bug Fixes
+
+* **facade:** the load fetches end with the page and a page left while loading logs no error ([#349](https://github.com/wippyai/framework/issues/349)) ([0cde7db](https://github.com/wippyai/framework/commit/0cde7db0a476c4254bb772e85552013469b7d085))
+
+## [0.6.61](https://github.com/wippyai/framework/compare/facade-v0.6.60...facade-v0.6.61) (2026-12-15)
+
+
+### Bug Fixes
+
+* **facade:** target Web Host 1.0.76 ([#345](https://github.com/wippyai/framework/issues/345)) ([f66420e](https://github.com/wippyai/framework/commit/f66420e6a6cf2609539662c70bd0264a6874c6ab))
+
 ## [0.6.60](https://github.com/wippyai/framework/compare/facade-v0.6.59...facade-v0.6.60) (2026-12-11)
 
 

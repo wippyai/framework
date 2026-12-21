@@ -277,12 +277,14 @@ end
 
 -- Smart model resolution: name → class → error, plus "class:abc" syntax.
 -- An optional resolver contract takes precedence when bound; if it returns no
--- card, resolution falls back to the built-in discovery below.
+-- card, resolution falls back to the built-in discovery below; when discovery
+-- finds nothing, a typed not-found refusal from the resolver supplies the message.
 local function resolve_model_cards(model_identifier: string): ({ModelCard}?, error?, boolean?)
     local resolver, resolver_err = get_model_resolver()
     if resolver_err then
         return nil, resolver_err
     end
+    local refusal: string? = nil
     if resolver then
         local card, resolve_err = resolver:resolve({ model = model_identifier })
         if card and not resolve_err then
@@ -292,7 +294,11 @@ local function resolve_model_cards(model_identifier: string): ({ModelCard}?, err
             end
             return { card :: ModelCard }
         end
-        -- resolver declined or errored: fall through to built-in discovery
+        -- A typed not-found refusal carries the resolver's own message; any other
+        -- outcome falls through to built-in discovery.
+        if resolve_err and type(resolve_err) ~= "string" and errors.is(resolve_err, errors.NOT_FOUND) then
+            refusal = resolve_err:message()
+        end
     end
 
     local models_module = llm._models or models
@@ -308,7 +314,7 @@ local function resolve_model_cards(model_identifier: string): ({ModelCard}?, err
             return class_models, nil, true
         end
         return nil, errors.new({ kind = errors.NOT_FOUND, retryable = false,
-            message = "No models found for class: " .. class_name,
+            message = refusal or ("No models found for class: " .. class_name),
             details = { error_type = output.ERROR_TYPE.MODEL_ERROR, model = model_identifier } })
     end
 
@@ -331,7 +337,7 @@ local function resolve_model_cards(model_identifier: string): ({ModelCard}?, err
     end
 
     return nil, errors.new({ kind = errors.NOT_FOUND, retryable = false,
-        message = "Model or class not found: " .. model_identifier,
+        message = refusal or ("Model or class not found: " .. model_identifier),
         details = { error_type = output.ERROR_TYPE.MODEL_ERROR, model = model_identifier } })
 end
 

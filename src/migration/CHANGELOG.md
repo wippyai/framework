@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.3.29](https://github.com/wippyai/framework/compare/migration-v0.3.28...migration-v0.3.29) (2026-12-19)
+
+
+### Bug Fixes
+
+* **migration:** services keep waiting for slow migrations and attach one caller policy ([#365](https://github.com/wippyai/framework/issues/365)) ([eb22a9a](https://github.com/wippyai/framework/commit/eb22a9ae9d36d7096cea779b3217e7c97821b0af))
+
+## [0.3.28](https://github.com/wippyai/framework/compare/migration-v0.3.27...migration-v0.3.28) (2026-12-19)
+
+
+### Bug Fixes
+
+* **migration:** the wait default deadline is 120 s ([#363](https://github.com/wippyai/framework/issues/363)) ([cdb3c89](https://github.com/wippyai/framework/commit/cdb3c8976de3c6ce1e4374fb6b4e5ef39f4c3ce3))
+
+## [0.3.27](https://github.com/wippyai/framework/compare/migration-v0.3.26...migration-v0.3.27) (2026-12-19)
+
+
+### Features
+
+* **migration:** services wait until their module's migrations are applied ([#361](https://github.com/wippyai/framework/issues/361)) ([058a3c6](https://github.com/wippyai/framework/commit/058a3c627d3aab2a197e90e496adb773122c3b6e))
+
 ## [0.3.26](https://github.com/wippyai/framework/compare/migration-v0.3.25...migration-v0.3.26) (2026-10-23)
 
 
