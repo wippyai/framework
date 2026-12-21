@@ -68,6 +68,18 @@ entries:
     modules:
       - json
 
+  # wippy.agent:approval_guard
+  - name: approval_guard
+    kind: library.lua
+    meta:
+      type: library
+      comment: Refuses a tool that asks for approval in work an agent started from a chat, where nobody can be asked
+    source: file://approval_guard.lua
+    modules:
+      - registry
+    imports:
+      approval_meta: wippy.agent:approval_meta
+
   # wippy.agent:canonical
   - name: canonical
     kind: library.lua
