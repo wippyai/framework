@@ -41,7 +41,7 @@ entries:
     targets:
       - entry: wippy.facade:fe_facade_url
         path: .default
-    default: https://web-host.wippy.ai/webcomponents-1.0.76
+    default: https://web-host.wippy.ai/webcomponents-1.0.77
 
   - name: host_policy_mode
     kind: ns.requirement
@@ -405,6 +405,9 @@ entries:
       description: >-
         Tool approval options for the Web Host as JSON, for example
         {"display":"compact","isolateAgentContent":"all"}.
+        isolateAgentContent is "protected" (default), "all" or "off". "off"
+        (Web Host 1.0.77 and later) turns isolation of model-authored content
+        off and needs the Session setting isolate_agent_content=off too.
         Empty keeps the Host defaults. Requires a Web Host with AppConfig
         schema wippy-context-2.3 (after 1.0.70); older Hosts ignore it.
     targets:
