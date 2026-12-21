@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.29](https://github.com/wippyai/framework/compare/usage-v0.3.28...usage-v0.3.29) (2026-12-21)
+
+
+### Bug Fixes
+
+* **usage:** enforce inclusive reporting bounds and sort by aggregate tokens ([c141687](https://github.com/wippyai/framework/commit/c141687e6e160273533582a6aa70668922c43a08))
+* **usage:** respect report end times and rank groups by total tokens ([02d78f8](https://github.com/wippyai/framework/commit/02d78f85c43fc286612c9698003959370851e3b6))
+
 ## [0.3.28](https://github.com/wippyai/framework/compare/usage-v0.3.27...usage-v0.3.28) (2026-11-22)
 
 

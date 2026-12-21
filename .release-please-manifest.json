@@ -12,6 +12,6 @@
   "src/session-util": "0.0.1",
   "src/terminal": "0.4.6",
   "src/test": "0.4.25",
-  "src/usage": "0.3.28",
+  "src/usage": "0.3.29",
   "src/views": "0.5.17"
 }
