@@ -1,5 +1,6 @@
 local test = require("test")
 local json = require("json")
+local google_client = require("google_client")
 
 -- One get_weather call whose argument text arrives in two deltas.
 local ARGUMENT_PARTS = { '{"location": "Tokyo",', ' "unit": null}' }
@@ -220,7 +221,7 @@ local function define_tests()
 
         it("google streams the argument JSON text of a functionCall", function()
             local chunks = sent_chunks()
-            local client = require("google_client")
+            local client = google_client
             local saved = client._http_client
             client._http_client = { post = function()
                 return { status_code = 200, headers = {}, stream = stream_of({

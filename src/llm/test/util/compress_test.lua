@@ -1,6 +1,9 @@
 local compress = require("compress")
 local env = require("env")
 local test = require("test")
+local models = require("models")
+local llm = require("llm")
+local text = require("text")
 
 local function define_tests()
     local RUN_INTEGRATION_TESTS = env.get("ENABLE_INTEGRATION_TESTS") == "true"
@@ -9,9 +12,9 @@ local function define_tests()
 
         after_each(function()
             -- Reset injected dependencies to original modules
-            compress._models = require("models")
-            compress._llm = require("llm")
-            compress._text = require("text")
+            compress._models = models
+            compress._llm = llm
+            compress._text = text
         end)
 
         describe("Input Validation", function()

@@ -6,14 +6,18 @@ local google_config = require("google_config")
 local google_client = require("google_client")
 local transport = require("transport")
 local bedrock_credentials = require("bedrock_credentials")
+local google_generate = require("google_generate")
+local google_structured_output = require("google_structured_output")
+local google_status = require("google_status")
+local generative_ai_client = require("generative_ai_client")
 
 local drivers = {
     { name = "Claude", generate = require("claude_generate"), structured = require("claude_structured"), client = require("claude_client"), env = "ANTHROPIC_TIMEOUT" },
     { name = "Bedrock", generate = require("bedrock_generate"), structured = require("bedrock_structured"), client = require("bedrock_client"), env = "BEDROCK_TIMEOUT" },
     { name = "OpenAI", generate = require("openai_generate"), structured = require("openai_structured"), client = require("openai_client"), env = "OPENAI_TIMEOUT" },
     { name = "compat", generate = require("compat_generate"), structured = require("compat_structured"), client = require("compat_client"), env = "OPENAI_COMPAT_TIMEOUT" },
-    { name = "Google Generative AI", generate = require("google_generate"), structured = require("google_structured_output"), client = require("generative_ai_client"), env = "GEN_AI_TIMEOUT", google = true },
-    { name = "Google Vertex", generate = require("google_generate"), structured = require("google_structured_output"), client = require("vertex_client"), env = "VERTEX_AI_TIMEOUT", google = true },
+    { name = "Google Generative AI", generate = google_generate, structured = google_structured_output, client = generative_ai_client, env = "GEN_AI_TIMEOUT", google = true },
+    { name = "Google Vertex", generate = google_generate, structured = google_structured_output, client = require("vertex_client"), env = "VERTEX_AI_TIMEOUT", google = true },
 }
 
 local function define_tests()
@@ -287,12 +291,12 @@ local function define_tests()
         end
 
         for _, operation in ipairs({
-            { name = "generate", handler = require("google_generate"), method = "POST" },
-            { name = "structured output", handler = require("google_structured_output"), method = "POST" },
-            { name = "health checks", handler = require("google_status"), method = "GET" },
+            { name = "generate", handler = google_generate, method = "POST" },
+            { name = "structured output", handler = google_structured_output, method = "POST" },
+            { name = "health checks", handler = google_status, method = "GET" },
         }) do
             it("Google Generative AI " .. operation.name .. " normalizes configured timeout formats to millisecond durations at HTTP", function()
-                local client = require("generative_ai_client")
+                local client = generative_ai_client
                 local context = { api_key = "test-key", base_url = "https://timeout.invalid" }
                 local environment = {}
                 local ctx = { all = function() return context end, get = function(key) return context[key] end }

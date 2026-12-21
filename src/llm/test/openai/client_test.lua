@@ -1,12 +1,12 @@
 local openai_client = require("openai_client")
 local json = require("json")
 local test = require("test")
+local transport = require("transport")
 
 local function define_tests()
     describe("OpenAI Client", function()
 
         it("bounds every retry by the remaining deadline", function()
-            local transport = require("transport")
             local original_now = transport.now_ms
             local now, timeouts = 0, {}
             transport.now_ms = function() return now end
