@@ -96,6 +96,35 @@ local function define_tests()
             test.eq(#read.warnings, 0)
         end)
 
+        test.it("reads a title, a note per action and the names function", function()
+            local read = approval_meta.read(action_meta({
+                title = { delete_issue = "Delete issue", delete_project = "Delete project" },
+                note = { delete_issue = "Cannot be undone." },
+                names = "app.issues:approval_names",
+            }))
+            test.eq(read.title.delete_project, "Delete project")
+            test.eq(read.note.delete_issue, "Cannot be undone.")
+            test.eq(read.names, "app.issues:approval_names")
+            test.eq(#read.warnings, 0)
+            local single = approval_meta.read({ approval = { required = true, title = "Send the offer" } })
+            test.eq(single.title, "Send the offer")
+        end)
+
+        test.it("drops a malformed title or names with a warning and keeps asking", function()
+            for _, names in ipairs({ 7, "", "no_namespace", "a:b:c", { "app:names" } }) do
+                local read = approval_meta.read({ approval = { required = true, title = 42, names = names } })
+                test.is_true(read.required)
+                test.is_nil(read.title)
+                test.is_nil(read.names)
+                test.is_true(has_warning(read, "meta.approval.title"))
+                test.is_true(has_warning(read, "meta.approval.names"))
+            end
+            local unlisted = approval_meta.read({ approval = { required = true, title = { delete = "Delete" },
+                note = { delete = "Gone." } } })
+            test.is_nil(unlisted.title, "a map needs a when")
+            test.is_nil(unlisted.note)
+        end)
+
         test.it("drops a malformed sentence or note with a warning and keeps asking", function()
             local read = approval_meta.read({ approval = { required = true, summary = 42, note = { "x" } } })
             test.is_true(read.required)
@@ -231,6 +260,20 @@ local function define_tests()
             test.is_nil(approval_meta.summary_for(read, { action = "delete_project" }))
             test.is_nil(approval_meta.summary_for(read, { action = 3 }))
             test.is_nil(approval_meta.summary_for(read, nil))
+        end)
+
+        test.it("gives a title and a note to the action they are written for", function()
+            local read = approval_meta.read(action_meta({ title = { delete_issue = "Delete issue" },
+                note = { delete_issue = "Cannot be undone." } }))
+            test.eq(approval_meta.title_for(read, { action = "delete_issue" }), "Delete issue")
+            test.eq(approval_meta.note_for(read, { action = "delete_issue" }), "Cannot be undone.")
+            for _, args in ipairs({ { action = "delete_project" }, { action = "list_issues" }, {} }) do
+                test.is_nil(approval_meta.title_for(read, args), tostring(args.action))
+                test.is_nil(approval_meta.note_for(read, args), tostring(args.action))
+            end
+            local single = approval_meta.read({ approval = { required = true, title = "Send the offer" } })
+            test.eq(approval_meta.title_for(single, {}), "Send the offer")
+            test.is_nil(approval_meta.title_for(approval_meta.read({ approval = "required" }), {}))
         end)
 
         test.it("gives an action tool's sentence and note only to its listed actions", function()
