@@ -5,9 +5,10 @@
 -- the calls it releases; whatever those calls start inherits it. The key counts
 -- as set whatever its value, so writing false or null to it changes nothing.
 --
--- Everything that calls a tool under such a context asks check() before the
--- call: wippy.agent.tools:caller does, and a module that calls registry
--- functions itself must do it too. Without the key check() reads nothing.
+-- Everything that calls a tool under such a context asks before the call:
+-- wippy.agent.tools:caller uses check(), and a module that calls registry
+-- functions itself must use ask(). Without the key neither reads anything.
+local funcs = require("funcs")
 local registry = require("registry")
 local approval_meta = require("approval_meta")
 
@@ -26,6 +27,11 @@ local function refusal(code: string, registry_id: string, message: string, cause
         retryable = false,
         details = { code = code, tool = registry_id, cause = cause },
     })
+end
+
+local function unchecked(registry_id: string, cause: string?): any
+    return refusal(approval_guard.CODE.UNCHECKED, registry_id,
+        registry_id .. " was not run, because it could not be checked whether it needs your approval.", cause)
 end
 
 local function title_of(meta: any, registry_id: string): string
@@ -50,14 +56,26 @@ function approval_guard.check(context: any, registry_id: string, args: any): any
 
     local entry, err = (approval_guard._registry_get or registry.get)(registry_id)
     if err then
-        return refusal(approval_guard.CODE.UNCHECKED, registry_id,
-            registry_id .. " was not run, because it could not be checked whether it needs your approval.", err:kind())
+        return unchecked(registry_id, err:kind())
     end
     local meta = type(entry.meta) == "table" and entry.meta or {}
     if not approval_meta.asks(meta, args, meta.input_schema) then return nil end
     return refusal(approval_guard.CODE.REQUIRED, registry_id, title_of(meta, registry_id)
         .. " needs your approval, and nobody can be asked inside delegated work or a workflow. "
         .. "Ask the main assistant to do it.")
+end
+
+-- check() for code that runs with the rights of a person, who may be allowed
+-- to call a function and not to read its entry: the entry is read by
+-- wippy.agent:approval_check, which the person must be allowed to call.
+function approval_guard.ask(context: any, registry_id: string, args: any): any
+    if not approval_guard.active(context) then return nil end
+
+    local _, err = funcs.call("wippy.agent:approval_check", { registry_id = registry_id, args = args })
+    if not err then return nil end
+    local details = err:details() :: any
+    if type(details) == "table" and details.code then return err end
+    return unchecked(registry_id, err:kind())
 end
 
 return approval_guard

@@ -1,7 +1,15 @@
 local test = require("test")
 local approval_guard = require("approval_guard")
+local funcs = require("funcs")
+local security = require("security")
 
 local GUARDED = { [approval_guard.CONTEXT_KEY] = {} }
+
+-- Answers the caller's question as data: nil, or what the refusal says.
+local function ask(request: { guard: any, id: string }): any
+    local refused = approval_guard.ask({ [approval_guard.CONTEXT_KEY] = request.guard }, request.id, {})
+    return refused and { message = refused:message(), details = refused:details() } or nil
+end
 
 local function define_tests()
     test.describe("Approval guard", function()
@@ -67,7 +75,38 @@ local function define_tests()
                     "app:tool was not run, because it could not be checked whether it needs your approval.")
             end
         end)
+
+        test.describe("for a person who may call a function but not read its entry", function()
+            local function ask_as(policy: string, guard: any, id: string): any
+                local scope = assert(security.new_scope({ assert(security.policy(policy)) }))
+                local answer, err = funcs.new():with_actor(assert(security.new_actor("member", {}))):with_scope(scope)
+                    :call("app:approval_guard_ask", { guard = guard, id = id })
+                test.is_nil(err)
+                return answer
+            end
+
+            test.it("lets an unmarked function run and refuses a marked one", function()
+                test.is_nil(ask_as("app:approval_guard_member_policy", {}, "app:delay_tool"))
+                local refused = test.not_nil(ask_as("app:approval_guard_member_policy", {}, "app:approval_marked_tool")) :: any
+                test.eq(refused.details.code, "tool_approval_required")
+                test.eq(refused.message, "Send letter needs your approval, and nobody can be asked "
+                    .. "inside delegated work or a workflow. Ask the main assistant to do it.")
+            end)
+
+            test.it("says why an entry can't be read", function()
+                local refused = test.not_nil(ask_as("app:approval_guard_member_policy", {}, "app:no_such_tool")) :: any
+                test.eq(refused.details.code, "tool_approval_unchecked")
+                test.eq(refused.details.cause, errors.NOT_FOUND)
+            end)
+
+            test.it("refuses as unchecked without the right to call the check, and only under the guard", function()
+                local refused = test.not_nil(ask_as("app:approval_guard_no_check_policy", {}, "app:delay_tool")) :: any
+                test.eq(refused.details.code, "tool_approval_unchecked")
+                test.eq(refused.details.cause, errors.PERMISSION_DENIED)
+                test.is_nil(ask_as("app:approval_guard_no_check_policy", nil, "app:approval_marked_tool"))
+            end)
+        end)
     end)
 end
 
-return test.run_cases(define_tests)
+return { run_tests = test.run_cases(define_tests), ask = ask }

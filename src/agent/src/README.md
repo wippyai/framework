@@ -624,13 +624,15 @@ approval is refused; every other tool runs.
   `wippy.agent:approval_guard` first:
 
 ```lua
-local refused = approval_guard.check(context, function_id, args)
+local refused = approval_guard.ask(context, function_id, args)
 if refused then return nil, refused end
 ```
 
-Without the key, `check` reads nothing and returns nil. With it, `check` needs
-`registry.get` on the called entry. A module whose callers may lack that right
-asks from a private function that holds it, as an unreadable entry is refused.
+Without the key, `ask` reads nothing and returns nil. With it, the private
+function `wippy.agent:approval_check` reads the called entry with a right of its
+own, so the caller needs no `registry.get` on it. The host must allow its users
+`funcs.call` on `wippy.agent:approval_check`; without it every guarded call that
+asks this way is refused with `tool_approval_unchecked`.
 
 ### Exclusive Tools
 

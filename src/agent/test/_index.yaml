@@ -509,10 +509,39 @@ entries:
         - approval
         - tests
     source: file://approval_guard_test.lua
+    modules:
+      - funcs
+      - security
     imports:
       test: wippy.test:test
       approval_guard: wippy.agent:approval_guard
     method: run_tests
+
+  - name: approval_guard_ask
+    kind: function.lua
+    meta: {comment: Asks the approval guard with the rights of its caller}
+    source: file://approval_guard_test.lua
+    modules:
+      - funcs
+      - security
+    imports:
+      test: wippy.test:test
+      approval_guard: wippy.agent:approval_guard
+    method: ask
+
+  - name: approval_guard_member_policy
+    kind: security.policy
+    policy:
+      resources: ["app:*", "wippy.agent:approval_check"]
+      actions: [funcs.call]
+      effect: allow
+
+  - name: approval_guard_no_check_policy
+    kind: security.policy
+    policy:
+      resources: "app:*"
+      actions: [funcs.call]
+      effect: allow
 
   - name: canonical_test
     kind: function.lua

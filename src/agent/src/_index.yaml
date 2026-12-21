@@ -76,9 +76,34 @@ entries:
       comment: Refuses a tool that asks for approval in work an agent started from a chat, where nobody can be asked
     source: file://approval_guard.lua
     modules:
+      - funcs
       - registry
     imports:
       approval_meta: wippy.agent:approval_meta
+
+  # wippy.agent:approval_check
+  - name: approval_check
+    kind: function.lua
+    meta:
+      private: true
+      comment: Answers for a caller that may not read a function's entry whether the function may run under the approval guard
+    source: file://approval_check.lua
+    method: check
+    imports:
+      approval_guard: wippy.agent:approval_guard
+    security:
+      policies:
+        - wippy.agent:approval_check_read
+
+  # wippy.agent:approval_check_read
+  - name: approval_check_read
+    kind: security.policy
+    meta:
+      comment: Lets the approval check read the approval mark of any function
+    policy:
+      resources: '*'
+      actions: [registry.get]
+      effect: allow
 
   # wippy.agent:canonical
   - name: canonical
