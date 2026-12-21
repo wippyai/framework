@@ -158,6 +158,21 @@ entries:
       - http_client
       - registry
 
+  - name: unknown_address_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: facade
+      comment: An unknown API address answers 404 as JSON and a page deep link answers the shell
+    source: file://unknown_address_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+    modules:
+      - http_client
+      - json
+      - registry
+
   - name: config_handler_test
     kind: function.lua
     meta:
