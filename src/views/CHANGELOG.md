@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.17](https://github.com/wippyai/framework/compare/views-v0.5.16...views-v0.5.17) (2026-12-19)
+
+
+### Performance Improvements
+
+* **views:** keep mount lookups for one registry version ([#348](https://github.com/wippyai/framework/issues/348)) ([ed34b0b](https://github.com/wippyai/framework/commit/ed34b0b7e5369de09b89b38f9531aa92055515c4))
+
 ## [0.5.16](https://github.com/wippyai/framework/compare/views-v0.5.15...views-v0.5.16) (2026-12-10)
 
 

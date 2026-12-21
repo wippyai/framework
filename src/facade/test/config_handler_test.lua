@@ -7,7 +7,7 @@ local NS = "wippy.facade:"
 
 local function setup_registry(overrides: {[string]: string}?)
     local defaults: {[string]: string} = {
-        fe_facade_url = "https://web-host.wippy.ai/webcomponents-1.0.75",
+        fe_facade_url = "https://web-host.wippy.ai/webcomponents-1.0.76",
         host_policy_mode = "auto",
         fe_entry_path = "/iframe.html",
         fe_mode = "compat",
@@ -173,7 +173,7 @@ local function define_tests()
             end)
 
             test.it("extracts iframe origin from facade URL", function()
-                local facade_url = "https://web-host.wippy.ai/webcomponents-1.0.75"
+                local facade_url = "https://web-host.wippy.ai/webcomponents-1.0.76"
                 local origin = facade_url:match("^(https?://[^/]+)")
 
                 test.eq(origin, "https://web-host.wippy.ai")
@@ -251,7 +251,7 @@ local function define_tests()
 
             test.it("returns all default requirement values", function()
                 local entry = registry.get(NS .. "fe_facade_url")
-                test.eq(entry.data.default, "https://web-host.wippy.ai/webcomponents-1.0.75")
+                test.eq(entry.data.default, "https://web-host.wippy.ai/webcomponents-1.0.76")
 
                 entry = registry.get(NS .. "fe_entry_path")
                 test.eq(entry.data.default, "/iframe.html")
@@ -463,6 +463,33 @@ local function define_tests()
                 end
             end)
 
+            test.it("ends both facade shells quietly when the page is left while it loads", function()
+                for _, path in ipairs({ '/index.jet', '/public/index.html' }) do
+                    local shell = read_source(path)
+                    local life_at = string.find(shell, "var pageLife = new AbortController();", 1, true)
+                    local hide_at = string.find(shell, "window.addEventListener('pagehide', function () { pageLife.abort(); });", 1, true)
+                    local config_at = string.find(shell, "fetch('/api/public/facade/config', { signal: pageLife.signal })", 1, true)
+                    local map_at = string.find(shell, "fetch(importMapUrl, { signal: pageLife.signal })", 1, true)
+                    local end_at = string.find(shell, "if (pageEnded()) return;", 1, true)
+                    local log_at = end_at and string.find(shell, "console.error('Facade initialization failed:', err);", end_at, true)
+                    local map_end_at = string.find(shell, "if (pageEnded()) throw mapErr;", 1, true)
+                    local map_error_at = map_end_at and string.find(shell, "showError('Failed to load import map'", map_end_at, true)
+                    local import_end_at = string.find(shell, "if (pageEnded()) throw importErr;", 1, true)
+                    local import_error_at = import_end_at and string.find(shell, "showError('Failed to load frontend bundle'", import_end_at, true)
+                    test.not_nil(life_at)
+                    test.not_nil(hide_at)
+                    test.not_nil(config_at)
+                    test.not_nil(map_at)
+                    test.not_nil(log_at)
+                    test.not_nil(map_error_at)
+                    test.not_nil(import_error_at)
+                    test.is_true(life_at < hide_at)
+                    test.is_true(hide_at < config_at)
+                    test.is_true(config_at < map_at)
+                    test.is_true(end_at < log_at)
+                end
+            end)
+
             test.it("shows the generic error page when an early boot step fails without its own", function()
                 for _, path in ipairs({ '/index.jet', '/public/index.html' }) do
                     local shell = read_source(path)
@@ -525,9 +552,9 @@ local function define_tests()
 
             test.it("builds complete config object", function()
                 local config = {
-                    facade_url = "https://web-host.wippy.ai/webcomponents-1.0.75",
+                    facade_url = "https://web-host.wippy.ai/webcomponents-1.0.76",
                     iframe_origin = "https://web-host.wippy.ai",
-                    iframe_url = "https://web-host.wippy.ai/webcomponents-1.0.75/iframe.html?waitForCustomConfig",
+                    iframe_url = "https://web-host.wippy.ai/webcomponents-1.0.76/iframe.html?waitForCustomConfig",
                     login_path = "/login.html",
                     env = {
                         APP_API_URL = "http://localhost:8085",
@@ -588,7 +615,7 @@ local function define_tests()
 
                 local decoded, derr = json.decode(body)
                 test.is_nil(derr)
-                test.eq(decoded.facade_url, "https://web-host.wippy.ai/webcomponents-1.0.75")
+                test.eq(decoded.facade_url, "https://web-host.wippy.ai/webcomponents-1.0.76")
                 test.eq(decoded.env.APP_API_URL, "http://localhost:8085")
                 test.eq(decoded.env.APP_WEBSOCKET_URL, "ws://localhost:8085")
                 test.is_true(decoded.attention.enabled)

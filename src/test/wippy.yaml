@@ -12,3 +12,4 @@ keywords:
 exclude_meta:
   type:
     - test
+    - test_fixture

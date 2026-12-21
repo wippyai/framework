@@ -58,6 +58,53 @@ entries:
       thinking: wippy.llm.util:thinking
       canonical: wippy.agent:canonical
 
+  # wippy.agent:approval_meta
+  - name: approval_meta
+    kind: library.lua
+    meta:
+      type: library
+      comment: Reads a tool's meta.approval (required, approve_all, summary, note, when) and decides whether one call asks for approval
+    source: file://approval_meta.lua
+    modules:
+      - json
+
+  # wippy.agent:approval_guard
+  - name: approval_guard
+    kind: library.lua
+    meta:
+      type: library
+      comment: Refuses a tool that asks for approval in work an agent started from a chat, where nobody can be asked
+    source: file://approval_guard.lua
+    modules:
+      - funcs
+      - registry
+    imports:
+      approval_meta: wippy.agent:approval_meta
+
+  # wippy.agent:approval_check
+  - name: approval_check
+    kind: function.lua
+    meta:
+      private: true
+      comment: Answers for a caller that may not read a function's entry whether the function may run under the approval guard
+    source: file://approval_check.lua
+    method: check
+    imports:
+      approval_guard: wippy.agent:approval_guard
+    security:
+      policies:
+        - wippy.agent:approval_check_read
+
+  # wippy.agent:approval_check_read
+  - name: approval_check_read
+    kind: security.policy
+    meta:
+      comment: Lets the approval check read the approval mark of any function
+    policy:
+      resources: '*'
+      actions: [registry.get]
+      effect: allow
+
   # wippy.agent:canonical
   - name: canonical
     kind: library.lua
@@ -100,6 +147,7 @@ entries:
       agent_registry: wippy.agent.discovery:registry
       compiler: wippy.agent.compiler:compiler
       output: wippy.llm:output
+      error_context: wippy.llm.util:error_context
 
   # wippy.agent:lifecycle_controller
   - name: lifecycle_controller
@@ -746,6 +794,10 @@ entries:
                   "agent_id": {
                     "type": "string",
                     "description": "Agent identifier (ID, name, or prefixed like skill:uuid)"
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Model the caller will run the agent with in place of the agent's own; limits derived from the model apply to it"
                   }
                 },
                 "required": ["agent_id"]

@@ -16,6 +16,8 @@ entries:
     targets:
       - entry: wippy.migration:migration_bootloader
         path: ".meta.requires +="
+      - entry: wippy.migration:await_db_access
+        path: ".policy.resources"
 
   # Dependencies
   - name: dep.wippy.bootloader
@@ -76,6 +78,65 @@ entries:
     imports:
       migration_registry: wippy.migration:registry
       repository: wippy.migration:repository
+
+  # wippy.migration:await
+  - name: await
+    kind: library.lua
+    meta:
+      comment: Waits for a namespace's migrations through the module-owned entry; continues while they are pending, ends on cancel and on an explicit deadline
+    source: file://await.lua
+    modules:
+      - funcs
+      - channel
+      - time
+      - process
+      - logger
+
+  # wippy.migration:await_ready
+  - name: await_ready
+    kind: function.lua
+    meta:
+      comment: Blocks until a namespace's migrations are applied, under the migration module's own access
+    source: file://await_ready.lua
+    method: run
+    imports:
+      runner: wippy.migration:runner
+      migration_registry: wippy.migration:registry
+    security:
+      actor: { id: system:wippy.migration.await }
+      policies:
+        - wippy.migration:await_db_access
+        - wippy.migration:await_registry_find
+
+  # wippy.migration:await_caller
+  - name: await_caller
+    kind: security.policy
+    meta:
+      comment: Lets a service call the migration wait of wippy.migration:await
+    policy:
+      resources: wippy.migration:await_ready
+      actions: [funcs.call]
+      effect: allow
+
+  # wippy.migration:await_db_access
+  - name: await_db_access
+    kind: security.policy
+    meta:
+      comment: Lets the await entry read the migration tracking table of the application database
+    policy:
+      resources: app:db
+      actions: [db.get]
+      effect: allow
+
+  # wippy.migration:await_registry_find
+  - name: await_registry_find
+    kind: security.policy
+    meta:
+      comment: Lets the await entry find migration entries
+    policy:
+      resources: "*"
+      actions: [registry.find, registry.get]
+      effect: allow
 
   # wippy.migration:migration_bootloader
   - name: migration_bootloader

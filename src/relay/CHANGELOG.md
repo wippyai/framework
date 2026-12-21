@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.21](https://github.com/wippyai/framework/compare/relay-v0.3.20...relay-v0.3.21) (2026-12-19)
+
+
+### Bug Fixes
+
+* **relay:** let user hubs and their plugins monitor the client connections they serve ([#357](https://github.com/wippyai/framework/issues/357)) ([90db5e4](https://github.com/wippyai/framework/commit/90db5e40dcb6f100785bd18e6baa5b4721f84c30))
+
 ## [0.3.20](https://github.com/wippyai/framework/compare/relay-v0.3.19...relay-v0.3.20) (2026-10-30)
 
 

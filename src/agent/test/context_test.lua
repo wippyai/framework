@@ -369,6 +369,32 @@ local function define_tests()
                 test.eq(opened.resolved_agent_id, "resolver-agent")
             end)
 
+            it("should hand the model override to the resolver", function()
+                local requested: any = {}
+                local resolver_contract = {}
+                function resolver_contract:implementations() return { "app:resolver" }, nil end
+                function resolver_contract:with_actor() return self end
+                function resolver_contract:with_scope() return self end
+                function resolver_contract:open()
+                    return {
+                        resolve = function(self, args)
+                            requested = args
+                            return { id = args.agent_id, name = "Resolved Agent", model = "gpt-4o-mini",
+                                prompt = "Resolved by contract.", tools = {} }, nil
+                        end
+                    }, nil
+                end
+                agent_context._contract = { get = function() return resolver_contract, nil end }
+                agent_context._security = { actor = function() return nil end, scope = function() return nil end }
+
+                local agent_instance, err = context:load_agent("resolver-agent", { model = "override-model" })
+
+                test.is_nil(err)
+                test.not_nil(agent_instance)
+                test.eq(requested.agent_id, "resolver-agent")
+                test.eq(requested.model, "override-model")
+            end)
+
             it("should return resolver open errors", function()
                 local resolver_contract = {}
                 function resolver_contract:implementations()
@@ -400,6 +426,54 @@ local function define_tests()
                 test.not_nil(err)
                 test.contains(err, "failed to open agent resolver")
                 test.contains(err, "resolver unavailable")
+            end)
+
+            local function resolver_failing_with(resolve_err)
+                local resolver_contract = {}
+                function resolver_contract:implementations() return { "app:resolver" }, nil end
+                function resolver_contract:with_actor(actor) return self end
+                function resolver_contract:with_scope(scope) return self end
+                function resolver_contract:open()
+                    return { resolve = function(self, args) return nil, resolve_err end }, nil
+                end
+                agent_context._contract = {
+                    get = function(contract_id) return resolver_contract, nil end
+                }
+                agent_context._security = {
+                    actor = function() return nil end,
+                    scope = function() return nil end
+                }
+            end
+
+            it("should keep the kind, code and details of a typed resolver error", function()
+                local message = 'No model is set up for the "premium" class.'
+                resolver_failing_with(errors.new({
+                    kind = errors.NOT_FOUND,
+                    retryable = false,
+                    message = message,
+                    details = { code = "model_class_empty", class = "premium" },
+                }))
+
+                local agent_instance, err = context:load_agent("resolver-agent")
+
+                test.is_nil(agent_instance)
+                test.not_nil(err)
+                test.eq(tostring(err), "failed to resolve agent: " .. message)
+                test.eq(err:message(), "failed to resolve agent: " .. message)
+                test.eq("Failed to switch agent: " .. err, "Failed to switch agent: failed to resolve agent: " .. message)
+                test.is_true(errors.is(err, errors.NOT_FOUND))
+                test.eq(err:retryable(), false)
+                test.eq(err:details().code, "model_class_empty")
+                test.eq(err:details().class, "premium")
+            end)
+
+            it("should return a string for a string resolver error", function()
+                resolver_failing_with("resolver exploded")
+
+                local agent_instance, err = context:load_agent("resolver-agent")
+
+                test.is_nil(agent_instance)
+                test.eq(err, "failed to resolve agent: resolver exploded")
             end)
 
             it("should load agent by ID successfully", function()
@@ -491,6 +565,107 @@ local function define_tests()
         end)
 
         describe("Current Agent Access", function()
+            it("should read the raw spec of a resolver-supplied agent by ID without loading it", function()
+                local resolver_contract = {}
+                function resolver_contract:implementations() return { "app:resolver" }, nil end
+                function resolver_contract:with_actor() return self end
+                function resolver_contract:with_scope() return self end
+                function resolver_contract:open()
+                    return {
+                        resolve = function(_, args)
+                            return { id = args.agent_id, name = "Resolved Agent", traits = { "wippy.x:trait_b" } }, nil
+                        end
+                    }, nil
+                end
+                agent_context._contract = { get = function() return resolver_contract, nil end }
+                agent_context._security = { actor = function() return nil end, scope = function() return nil end }
+
+                local spec, err = agent_context.get_raw_spec("resolver-agent")
+                test.is_nil(err)
+                test.eq(spec.id, "resolver-agent")
+                test.eq(spec.traits[1], "wippy.x:trait_b")
+            end)
+
+            it("should report an unknown agent from get_raw_spec", function()
+                agent_context._contract = { get = function() return nil, "no contract" end }
+                agent_context._agent_registry = {
+                    get_by_id = function() return nil, "not found" end,
+                    get_by_name = function() return nil, "not found" end,
+                }
+                local spec, err = agent_context.get_raw_spec("missing")
+                test.is_nil(spec)
+                test.contains(err, "missing")
+            end)
+
+            it("should expose the raw trait list of an agent supplied by the resolver contract", function()
+                local resolver_contract = {}
+                function resolver_contract:implementations() return { "app:resolver" }, nil end
+                function resolver_contract:with_actor() return self end
+                function resolver_contract:with_scope() return self end
+                function resolver_contract:open()
+                    return {
+                        resolve = function(_, args)
+                            return {
+                                id = args.agent_id,
+                                name = "Resolved Agent",
+                                model = "gpt-4o-mini",
+                                prompt = "Resolved by contract.",
+                                tools = {},
+                                traits = { { id = "wippy.x:trait_a", context = { level = 2 } }, "wippy.x:trait_b" },
+                            }, nil
+                        end
+                    }, nil
+                end
+                agent_context._contract = { get = function() return resolver_contract, nil end }
+                agent_context._security = { actor = function() return nil end, scope = function() return nil end }
+
+                test.is_nil(context:get_current_traits(), "no agent loaded yet")
+                local agent_instance, err = context:load_agent("resolver-agent")
+                test.is_nil(err)
+                test.not_nil(agent_instance)
+
+                local traits = context:get_current_traits()
+                test.not_nil(traits)
+                test.eq(#traits, 2)
+                test.eq(traits[1].id, "wippy.x:trait_a")
+                test.eq(traits[1].context.level, 2)
+                test.eq(traits[2], "wippy.x:trait_b")
+            end)
+
+            it("should expose the raw trait list of a registry agent and an empty list without traits", function()
+                mock_registry.get_by_id = function(id)
+                    if id == "with-traits" then
+                        return { id = id, name = "With", model = "gpt-4o-mini", prompt = "p", tools = {}, traits = { "wippy.x:trait_a" } }, nil
+                    end
+                    return { id = id, name = "Without", model = "gpt-4o-mini", prompt = "p", tools = {} }, nil
+                end
+
+                local loaded, load_err = context:load_agent("with-traits")
+                test.is_nil(load_err)
+                test.not_nil(loaded)
+                test.eq(#context:get_current_traits(), 1)
+                test.eq(context:get_current_traits()[1], "wippy.x:trait_a")
+
+                context:load_agent("without-traits")
+                test.eq(#context:get_current_traits(), 0)
+            end)
+
+            it("should expose the overlay trait list that the agent compiled with", function()
+                context:set_active_traits({ "wippy.x:overlay" })
+                local agent_instance, err = context:load_agent("test-agent")
+                test.is_nil(err)
+                test.not_nil(agent_instance)
+                local traits = context:get_current_traits()
+                test.eq(#traits, 1)
+                test.eq(traits[1], "wippy.x:overlay")
+            end)
+
+            it("should drop the trait list when the current agent is cleared", function()
+                context:load_agent("test-agent")
+                context:add_tools("wippy.x:late_tool")
+                test.is_nil(context:get_current_traits())
+            end)
+
             it("should return current agent when loaded", function()
                 local agent_instance, load_err = context:load_agent("test-agent")
                 test.is_nil(load_err)

@@ -1,17 +1,17 @@
 {
   "src/actor": "0.4.5",
-  "src/agent": "0.5.20",
+  "src/agent": "0.5.23",
   "src/bootloader": "0.3.18",
   "src/docs": "0.3.12",
   "src/embeddings": "0.3.17",
-  "src/facade": "0.6.60",
-  "src/llm": "0.5.33",
-  "src/migration": "0.3.26",
-  "src/relay": "0.3.20",
+  "src/facade": "0.6.62",
+  "src/llm": "0.5.34",
+  "src/migration": "0.3.29",
+  "src/relay": "0.3.21",
   "src/security": "0.4.3",
   "src/session-util": "0.0.1",
   "src/terminal": "0.4.6",
-  "src/test": "0.4.24",
+  "src/test": "0.4.25",
   "src/usage": "0.3.28",
-  "src/views": "0.5.16"
+  "src/views": "0.5.17"
 }
