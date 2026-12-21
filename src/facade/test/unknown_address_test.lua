@@ -22,7 +22,9 @@ local function define_tests()
                 local response = request(method, "/api/public/no-such-endpoint")
                 test.eq(response.status_code, 404)
                 test.contains(content_type(response), "application/json")
-                test.not_nil(json.decode(response.body))
+                local body, decode_err = json.decode(response.body)
+                test.is_nil(decode_err)
+                test.not_nil(body)
             end)
         end
 
