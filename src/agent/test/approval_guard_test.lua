@@ -5,7 +5,7 @@ local GUARDED = { [approval_guard.CONTEXT_KEY] = {} }
 
 local function define_tests()
     test.describe("Approval guard", function()
-        local entry: any, reads: number
+        local entry: any, reads: number = nil, 0
 
         test.before_each(function()
             entry, reads = { id = "app:tool", meta = { title = "Send letter", approval = "required" } }, 0
