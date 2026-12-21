@@ -1,4 +1,5 @@
 local agent_context = require("context")
+local compiler = require("compiler")
 
 local function define_tests()
     describe("Agent Context SDK", function()
@@ -1185,7 +1186,6 @@ local function define_tests()
         -- raw_spec; these run the REAL compiler to prove an overlay actually changes the
         -- compiled prompt and tool set the agent runs with.
         describe("Active overlay reconcile (real compiler)", function()
-            local compiler = require("compiler")
             local compiled
 
             local trait_defs = {

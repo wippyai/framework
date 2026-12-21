@@ -1,6 +1,8 @@
 local env = require("env")
 local funcs = require("funcs")
 local attention_guard = require("attention_guard")
+local time = require("time")
+local tool_caller = require("tool_caller")
 
 local function define_tests()
     -- Helper function to count table elements
@@ -13,7 +15,6 @@ local function define_tests()
     end
 
     describe("Tool Caller", function()
-        local tool_caller
         local wrapper_calls
         local wrapper_behaviors
         local execution_contexts
@@ -250,7 +251,6 @@ local function define_tests()
             }
 
             -- Inject mocks via internal fields
-            tool_caller = require("tool_caller")
             tool_caller._json = mock_json
             tool_caller._tools = mock_tools
             tool_caller._funcs = mock_funcs
@@ -289,7 +289,6 @@ local function define_tests()
             tool_caller._tools = nil
             tool_caller._funcs = nil
             tool_caller._contract = nil
-            tool_caller = nil
             wrapper_calls = nil
             wrapper_behaviors = nil
             execution_contexts = nil
@@ -2468,14 +2467,12 @@ local function define_tests()
 
         before_all(function()
             -- Use real modules for integration tests
-            tool_caller = require("tool_caller")
             tool_caller._json = nil
             tool_caller._tools = nil
             tool_caller._funcs = nil
         end)
 
         it("should call real delay tool sequentially", function()
-            local tool_caller = require("tool_caller")
             local caller = tool_caller.new()
             caller:set_strategy(tool_caller.STRATEGY.SEQUENTIAL)
 
@@ -2518,8 +2515,6 @@ local function define_tests()
         end)
 
         it("should execute multiple real tools sequentially with proper ordering", function()
-            local time = require("time")
-            local tool_caller = require("tool_caller")
             local caller = tool_caller.new()
             caller:set_strategy(tool_caller.STRATEGY.SEQUENTIAL)
 
@@ -2591,8 +2586,6 @@ local function define_tests()
         end)
 
         it("should execute multiple real tools in parallel", function()
-            local time = require("time")
-            local tool_caller = require("tool_caller")
             local caller = tool_caller.new()
             caller:set_strategy(tool_caller.STRATEGY.PARALLEL)
 
@@ -2668,7 +2661,6 @@ local function define_tests()
         end)
 
         it("should handle real tool with various parameter combinations", function()
-            local tool_caller = require("tool_caller")
             local caller = tool_caller.new()
 
             -- Test different parameter combinations
@@ -2731,7 +2723,6 @@ local function define_tests()
         end)
 
         it("should handle real tool errors gracefully", function()
-            local tool_caller = require("tool_caller")
             local caller = tool_caller.new()
 
             -- Test with invalid parameters that might cause errors
@@ -2769,7 +2760,6 @@ local function define_tests()
         end)
 
         it("should pass context to real tools and verify it's received", function()
-            local tool_caller = require("tool_caller")
             local caller = tool_caller.new()
 
             local tool_calls = {
@@ -2830,7 +2820,6 @@ local function define_tests()
         end)
 
         it("should handle empty and nil contexts properly", function()
-            local tool_caller = require("tool_caller")
             local caller = tool_caller.new()
 
             -- Test with no tool context and no session context
@@ -2874,7 +2863,6 @@ local function define_tests()
         end)
 
         it("should produce consistent results with both sequential and parallel strategies", function()
-            local tool_caller = require("tool_caller")
 
             -- Test same tool calls with sequential strategy
             local sequential_caller = tool_caller.new()
@@ -2940,7 +2928,6 @@ local function define_tests()
         end)
 
         it("should handle real tool validation failures", function()
-            local tool_caller = require("tool_caller")
             local caller = tool_caller.new()
 
             -- Test with non-existent tool

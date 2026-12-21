@@ -1,12 +1,12 @@
+local controller = require("lifecycle_controller")
+
 local function define_tests()
     describe("Agent lifecycle controller", function()
-        local controller
         local state
         local calls
         local failures
 
         before_each(function()
-            controller = require("lifecycle_controller")
             state = {}
             calls = {}
             failures = {}

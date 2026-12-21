@@ -1,4 +1,5 @@
 local selector = require("selector")
+local env = require("env")
 
 local function define_tests()
     describe("Agent Selector", function()
@@ -510,8 +511,6 @@ local function define_tests()
 
     -- Integration tests with proper mock setup for end-to-end testing
     describe("Agent Selector Integration Tests", function()
-        local env = require("env")
-
         -- Only run integration tests if enabled and use mock registry for realistic testing
         if not env.get("ENABLE_INTEGRATION_TESTS") then
             return

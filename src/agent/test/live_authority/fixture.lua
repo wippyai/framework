@@ -3,6 +3,7 @@ local json = require("json")
 local security = require("security")
 local funcs = require("funcs")
 local tool_caller = require("tool_caller")
+local execution_authority = require("execution_authority")
 local M = {}
 
 function M.lookup(args)
@@ -49,7 +50,7 @@ function M.effect()
 end
 
 function M.run(args)
-    require("execution_authority").refresh_perms = true
+    execution_authority.refresh_perms = true
     local caller = tool_caller.new():set_strategy(args.strategy)
     local actor = assert(security.actor())
     local changed, err = funcs.call("app.agent_authority:mutate", {subject_id = actor:id(), mode = args.mode})

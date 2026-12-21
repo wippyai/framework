@@ -1,4 +1,5 @@
 local delay_tool = require("delay_tool")
+local time = require("time")
 
 local function define_tests()
     describe("Delay Tool", function()
@@ -29,7 +30,6 @@ local function define_tests()
             end)
 
             it("should respect custom delay_ms", function()
-                local time = require("time")
                 local start = time.now()
 
                 local result = delay_tool.delayed_echo({

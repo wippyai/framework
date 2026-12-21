@@ -6,6 +6,7 @@ local env = require("env")
 local time = require("time")
 local output = require("output")
 local claude_mapper = require("claude_mapper")
+local openai_compat_mapper = require("openai_compat_mapper")
 
 local function define_tests()
     describe("Agent Runner with Tool Context Support and Memory Contracts", function()
@@ -2165,7 +2166,6 @@ local function define_tests()
             end)
 
             it("keeps a parallel assistant turn intact when calls and results are interleaved", function()
-                local mapper = require("openai_compat_mapper")
                 local sent = run(spec(), {
                     user("Go"),
                     { role = prompt.ROLE.ASSISTANT, content = text("Working") },
@@ -2176,7 +2176,7 @@ local function define_tests()
                     result("call_2", "alpha", "done"),
                     user("Next"),
                 })
-                local wire = mapper.map_messages(sent.messages, {})
+                local wire = openai_compat_mapper.map_messages(sent.messages, {})
                 test.eq(#wire, 7)
                 test.eq(wire[3].role, "assistant")
                 test.eq(#wire[3].tool_calls, 2)

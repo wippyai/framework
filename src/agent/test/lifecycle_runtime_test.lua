@@ -1,11 +1,11 @@
+local lifecycle_runtime = require("lifecycle_runtime")
+
 local function define_tests()
     describe("Agent lifecycle runtime", function()
-        local lifecycle_runtime
         local calls
         local behaviors
 
         before_each(function()
-            lifecycle_runtime = require("lifecycle_runtime")
             calls = {}
             behaviors = {}
 
@@ -51,7 +51,6 @@ local function define_tests()
 
         after_each(function()
             lifecycle_runtime._contract = nil
-            lifecycle_runtime = nil
             calls = nil
             behaviors = nil
         end)
