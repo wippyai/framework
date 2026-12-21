@@ -602,6 +602,38 @@ end
   `tool_calls` unchanged and the complete `tool_results`, and the return value
   holds both real and precomputed results.
 
+### Approval guard
+
+A host that asks a person before some tools run (`meta.approval`) can't ask
+inside the work a call starts: a delegated agent, a workflow, a code run. It
+sets the context key `tool_approval_guard` (a table) on the calls it releases.
+Whatever those calls start inherits the context, and there a tool that asks for
+approval is refused; every other tool runs.
+
+- `tool_caller:execute` checks each call. A refused call has no result and a
+  typed error: kind `PERMISSION_DENIED`, `details.code`
+  `tool_approval_required`, or `tool_approval_unchecked` when the tool's
+  registry entry can't be read, with the kind of the read error in
+  `details.cause`.
+- The host itself calls `tool_caller:set_approval_decided(true)` on the caller
+  that runs the calls it has decided. `tool_caller.FEATURES.approval_guard` is
+  `1` when the caller supports this.
+- The key counts as set whatever its value. A module that merges contexts or
+  stores them for a later process must keep it.
+- A module that calls registry functions without the tool caller asks
+  `wippy.agent:approval_guard` first:
+
+```lua
+local refused = approval_guard.ask(context, function_id, args)
+if refused then return nil, refused end
+```
+
+Without the key, `ask` reads nothing and returns nil. With it, the private
+function `wippy.agent:approval_check` reads the called entry with a right of its
+own, so the caller needs no `registry.get` on it. The host must allow its users
+`funcs.call` on `wippy.agent:approval_check`; without it every guarded call that
+asks this way is refused with `tool_approval_unchecked`.
+
 ### Exclusive Tools
 
 Tools with `meta.exclusive = true` in their registry entry cancel all other concurrent tool calls in the same batch. Only one exclusive tool is allowed per batch.
