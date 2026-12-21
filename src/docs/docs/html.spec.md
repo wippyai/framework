@@ -63,7 +63,11 @@ Returned by `policy:allow_attrs()`:
 local policy, err = html.sanitize.new_policy()
 policy:allow_elements("p", "strong", "em")
 policy:allow_attrs("href"):on_elements("a")
-policy:allow_attrs("class"):matching("^[a-zA-Z0-9_-]+$"):globally()
+local builder, match_err = policy:allow_attrs("class"):matching("^[a-zA-Z0-9_-]+$")
+if match_err then
+    error(match_err)
+end
+builder:globally()
 local clean = policy:sanitize(dirty_html)
 
 -- UGC with restrictions

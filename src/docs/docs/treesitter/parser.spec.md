@@ -4,17 +4,16 @@
 
 ```lua
 -- Create parser
-local parser = treesitter.parser()
+local parser = assert(treesitter.parser())
 
 -- Set language
-parser:set_language("go")  -- Raises error if language not found
-                          -- Returns false, error_message if setup fails
+assert(parser:set_language("go"))
 
 -- Parse code
 local tree = parser:parse("package main")
 
 -- Get current language
-local lang = parser:get_language()  -- Raises error if no language set
+local lang = assert(parser:get_language())
 ```
 
 ## Supported Languages
