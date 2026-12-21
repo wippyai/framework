@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.24](https://github.com/wippyai/framework/compare/agent-v0.5.23...agent-v0.5.24) (2026-12-21)
+
+
+### Features
+
+* **agent:** refuse a tool that asks for approval where nobody can be asked ([#371](https://github.com/wippyai/framework/issues/371)) ([aa19039](https://github.com/wippyai/framework/commit/aa19039fbef6e09201740acc59e00d192dda248d))
+
 ## [0.5.23](https://github.com/wippyai/framework/compare/agent-v0.5.22...agent-v0.5.23) (2026-12-20)
 
 
