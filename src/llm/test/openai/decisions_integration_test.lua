@@ -24,13 +24,13 @@ local function define_tests()
             test.is_nil(compat.evaluate)
         end)
 
-        it("evaluates predicates, choices and scores through the native OpenAI binding", function()
-            -- This dedicated opt-in does not follow ENABLE_INTEGRATION_TESTS:
-            -- adding Decisions must not cause existing live suites to spend more.
-            if env.get("ENABLE_DECISIONS_INTEGRATION_TESTS") ~= "true" then
-                print("Skipping live Decisions test - set ENABLE_DECISIONS_INTEGRATION_TESTS=true to enable")
-                return
-            end
+        -- This dedicated opt-in does not follow ENABLE_INTEGRATION_TESTS:
+        -- adding Decisions must not cause existing live suites to spend more.
+        local live = env.get("ENABLE_DECISIONS_INTEGRATION_TESTS") == "true"
+        local live_it = live and _G.it or _G.it_skip
+        local skip_reason = live and "" or " (skipped: set ENABLE_DECISIONS_INTEGRATION_TESTS=true and OPENAI_API_KEY)"
+
+        live_it("evaluates predicates, choices and scores through the native OpenAI binding" .. skip_reason, function()
             local key = env.get("OPENAI_API_KEY")
             test.not_nil(key, "OPENAI_API_KEY is required for the opted-in Decisions test")
             local evaluator, get_err = contract.get("wippy.llm:evaluator")

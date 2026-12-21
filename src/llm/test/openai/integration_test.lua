@@ -8,27 +8,13 @@ local ctx = require("ctx")
 local test = require("test")
 
 local function define_tests()
-    -- Toggle to enable/disable real API integration tests
-    local RUN_INTEGRATION_TESTS = env.get("ENABLE_INTEGRATION_TESTS") == "true"
+    local api_key = env.get("OPENAI_API_KEY")
+    local live = env.get("ENABLE_INTEGRATION_TESTS") == "true" and api_key ~= nil and #api_key > 10
+    local skip_reason = live and "" or " (skipped: set ENABLE_INTEGRATION_TESTS=true and OPENAI_API_KEY)"
+    local it = live and _G.it or _G.it_skip
 
-    describe("OpenAI Integration Tests", function()
-        local actual_api_key = nil
-
-        before_all(function()
-            -- Check if we have a real API key for integration tests
-            actual_api_key = env.get("OPENAI_API_KEY")
-
-            if RUN_INTEGRATION_TESTS then
-                if actual_api_key and #actual_api_key > 10 then
-                    print("Integration tests will run with real API key")
-                else
-                    print("Integration tests disabled - no valid API key found")
-                    RUN_INTEGRATION_TESTS = false
-                end
-            else
-                print("Integration tests disabled - set ENABLE_INTEGRATION_TESTS=true to enable")
-            end
-        end)
+    describe("OpenAI Integration Tests" .. skip_reason, function()
+        local actual_api_key = api_key
 
         before_each(function()
             -- Set up context with API key for each test
@@ -87,11 +73,6 @@ local function define_tests()
 
         describe("Text Generation Integration", function()
             it("should generate text with gpt-4o-mini", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "gpt-4o-mini",
                     messages = {
@@ -120,11 +101,6 @@ local function define_tests()
             end)
 
             it("should handle system messages in text generation", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping system message test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "gpt-4o-mini",
                     messages = {
@@ -153,11 +129,6 @@ local function define_tests()
             end)
 
             it("should generate text with tool calling", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "gpt-4o-mini",
                     messages = {
@@ -206,11 +177,6 @@ local function define_tests()
             end)
 
             it("should handle multiple tool calls", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping multiple tool calls test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "gpt-4o",
                     messages = {
@@ -259,11 +225,6 @@ local function define_tests()
             end)
 
             it("should generate text with gpt-5-mini reasoning model", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "gpt-5-mini",
                     messages = {
@@ -295,11 +256,6 @@ local function define_tests()
             end)
 
             it("should handle gpt-5-mini with thinking effort", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping gpt-5-mini test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "gpt-5-mini",
                     messages = {
@@ -330,11 +286,6 @@ local function define_tests()
             end)
 
             it("should handle streaming generation", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 -- Mock the output module for streaming since we can't test real streaming easily
                 local mock_streamer = {
                     buffer_content = function(self, chunk) end,
@@ -382,11 +333,6 @@ local function define_tests()
 
         describe("Streaming Integration Tests", function()
             it("should stream simple text generation", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping streaming test - not enabled")
-                    return
-                end
-
                 local streaming_events = {}
                 local mock_streamer = {
                     buffer_content = function(self, chunk)
@@ -446,11 +392,6 @@ local function define_tests()
             end)
 
             it("should handle streaming with system prompts", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping streaming system prompt test - not enabled")
-                    return
-                end
-
                 local mock_streamer = {
                     buffer_content = function(self, chunk) end,
                     send_tool_call = function(self, name, args, id) end,
@@ -494,11 +435,6 @@ local function define_tests()
             end)
 
             it("should stream tool calls", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping streaming tool call test - not enabled")
-                    return
-                end
-
                 local streaming_events = {}
                 local mock_streamer = {
                     buffer_content = function(self, chunk)
@@ -575,11 +511,6 @@ local function define_tests()
             end)
 
             it("should handle streaming conversation with tool results", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping streaming conversation flow test - not enabled")
-                    return
-                end
-
                 local mock_streamer = {
                     buffer_content = function(self, chunk) end,
                     send_tool_call = function(self, name, args, id) end,
@@ -679,11 +610,6 @@ local function define_tests()
             end)
 
             it("should handle streaming with gpt-5-mini reasoning", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping gpt-5-mini streaming test - not enabled")
-                    return
-                end
-
                 local mock_streamer = {
                     buffer_content = function(self, chunk) end,
                     send_tool_call = function(self, name, args, id) end,
@@ -732,11 +658,6 @@ local function define_tests()
             end)
 
             it("should handle streaming with gpt-5-mini percentage calculation", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping gpt-5-mini percentage streaming test - not enabled")
-                    return
-                end
-
                 local mock_streamer = {
                     buffer_content = function(self, chunk) end,
                     send_tool_call = function(self, name, args, id) end,
@@ -787,11 +708,6 @@ local function define_tests()
 
         describe("Embeddings Integration", function()
             it("should generate embeddings with text-embedding-3-small", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "text-embedding-3-small",
                     input = "This is a test sentence for embedding generation"
@@ -812,11 +728,6 @@ local function define_tests()
             end)
 
             it("should generate multiple embeddings", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "text-embedding-3-small",
                     input = {
@@ -840,11 +751,6 @@ local function define_tests()
             end)
 
             it("should respect dimensions parameter", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "text-embedding-3-small",
                     input = "Test sentence with custom dimensions",
@@ -866,11 +772,6 @@ local function define_tests()
 
         describe("Structured Output Integration", function()
             it("should generate structured output with gpt-4o", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "gpt-4o",
                     messages = {
@@ -917,11 +818,6 @@ local function define_tests()
             end)
 
             it("should generate complex nested structured output", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "gpt-4o",
                     messages = {
@@ -981,11 +877,6 @@ local function define_tests()
             end)
 
             it("should generate structured output with gpt-5-mini reasoning", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping gpt-5-mini structured output test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "gpt-5-mini",
                     messages = {
@@ -1046,11 +937,6 @@ local function define_tests()
 
         describe("Error Handling Integration", function()
             it("should handle model not found errors", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "nonexistent-model-123",
                     messages = {
@@ -1070,11 +956,6 @@ local function define_tests()
             end)
 
             it("should handle authentication errors", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping authentication error test - not enabled")
-                    return
-                end
-
                 -- Temporarily override with invalid key
                 generate_handler._client._ctx = {
                     all = function()
@@ -1107,11 +988,6 @@ local function define_tests()
             end)
 
             it("should handle invalid schema errors", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "gpt-4o",
                     messages = {
@@ -1134,12 +1010,7 @@ local function define_tests()
                 test.contains(tostring(err:message()), "Root schema must be an object")
             end)
 
-            it("should handle rate limit errors gracefully", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping rate limit test - not enabled (would need rate limiting)")
-                    return
-                end
-
+            it_skip("should handle rate limit errors gracefully (skipped: needs a way to trigger a rate limit)", function()
                 -- Note: This test is hard to trigger reliably in normal circumstances
                 print("Rate limit test placeholder - would need specific setup to trigger")
             end)
@@ -1147,11 +1018,6 @@ local function define_tests()
 
         describe("Performance and Edge Cases", function()
             it("should handle large context with proper limits", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping large context test - not enabled")
-                    return
-                end
-
                 -- Create moderately large but valid content
                 local large_content = string.rep("This is test content. ", 1000) -- ~20k characters
 
@@ -1182,11 +1048,6 @@ local function define_tests()
             end)
 
             it("should report cached input as cache reads without cache writes", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping prompt caching test - not enabled")
-                    return
-                end
-
                 local cached_prefix = string.rep("Prompt caching fixture sentence. ", 400)
                 local contract_args = {
                     model = "gpt-4o-mini",
@@ -1224,11 +1085,6 @@ local function define_tests()
             end)
 
             it("should preserve metadata across all handler types", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping metadata test - not enabled")
-                    return
-                end
-
                 -- Test metadata in text generation
                 local gen_response, gen_err = generate_handler.handler({
                     model = "gpt-4o-mini",
@@ -1275,15 +1131,6 @@ local function define_tests()
         end)
 
         describe("Status Handler Integration Tests", function()
-            local actual_api_key = nil
-
-            before_all(function()
-                actual_api_key = env.get("OPENAI_API_KEY")
-                if not RUN_INTEGRATION_TESTS or not actual_api_key then
-                    print("Status integration tests disabled")
-                end
-            end)
-
             before_each(function()
                 if actual_api_key then
                     status_handler._client._ctx = {
@@ -1305,11 +1152,6 @@ local function define_tests()
             end)
 
             it("should return healthy status with real API", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping real API status test")
-                    return
-                end
-
                 local response = status_handler.handler()
 
                 test.is_true(response.success, "API status check failed")
@@ -1319,11 +1161,6 @@ local function define_tests()
             end)
 
             it("should handle invalid API key", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping invalid key test")
-                    return
-                end
-
                 status_handler._client._ctx = {
                     all = function()
                         return { api_key = "sk-invalid12345" }
@@ -1338,11 +1175,6 @@ local function define_tests()
             end)
 
             it("should work with custom base URL", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping custom base URL test")
-                    return
-                end
-
                 status_handler._client._ctx = {
                     all = function()
                         return {
@@ -1359,39 +1191,28 @@ local function define_tests()
                 test.eq(response.status, "healthy")
             end)
 
-            it("should handle organization context", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping organization test")
-                    return
-                end
+            local organization = env.get("OPENAI_ORGANIZATION")
+            local org_it = live and organization ~= nil and _G.it or _G.it_skip
+            local org_reason = organization and "" or " (skipped: set OPENAI_ORGANIZATION)"
 
-                local test_org = env.get("OPENAI_ORGANIZATION")
-                if test_org then
-                    status_handler._client._ctx = {
-                        all = function()
-                            return {
-                                api_key = actual_api_key,
-                                organization = test_org
-                            }
-                        end
-                    }
+            org_it("should handle organization context" .. org_reason, function()
+                status_handler._client._ctx = {
+                    all = function()
+                        return {
+                            api_key = actual_api_key,
+                            organization = organization
+                        }
+                    end
+                }
 
-                    local response = status_handler.handler()
+                local response = status_handler.handler()
 
-                    test.is_true(response.success, "Organization context failed")
-                    assert(response.success)
-                    test.eq(response.status, "healthy")
-                else
-                    print("Skipping org test - no OPENAI_ORGANIZATION env var")
-                end
+                test.is_true(response.success, "Organization context failed")
+                assert(response.success)
+                test.eq(response.status, "healthy")
             end)
 
             it("should handle connection timeout", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping timeout test")
-                    return
-                end
-
                 status_handler._client._ctx = {
                     all = function()
                         return {
@@ -1411,11 +1232,6 @@ local function define_tests()
             end)
 
             it("should resolve API key from environment", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping env resolution test")
-                    return
-                end
-
                 status_handler._client._ctx = {
                     all = function()
                         return { api_key_env = "OPENAI_API_KEY" }

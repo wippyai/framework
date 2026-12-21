@@ -4,41 +4,17 @@ local structured_output_handler = require("google_structured_output")
 local env = require("env")
 
 local function define_tests()
-    -- Toggle to enable/disable real API integration tests
-    local RUN_INTEGRATION_TESTS = env.get("ENABLE_INTEGRATION_TESTS") == "true"
+    local enabled = env.get("ENABLE_INTEGRATION_TESTS") == "true"
+    local gemini_key = env.get("GEMINI_API_KEY")
+    local vertex_credentials = env.get("GOOGLE_CREDENTIALS")
+    local gemini_live = enabled and gemini_key ~= nil and #gemini_key > 10
+    local vertex_live = enabled and vertex_credentials ~= nil and #vertex_credentials > 10
+    local gemini_it = gemini_live and _G.it or _G.it_skip
+    local vertex_it = vertex_live and _G.it or _G.it_skip
+    local gemini_reason = gemini_live and "" or " (skipped: set ENABLE_INTEGRATION_TESTS=true and GEMINI_API_KEY)"
+    local vertex_reason = vertex_live and "" or " (skipped: set ENABLE_INTEGRATION_TESTS=true and GOOGLE_CREDENTIALS)"
 
     describe("Google AI Integration Tests", function()
-        local actual_gemini_api_key = nil
-        local actual_vertex_credentials = nil
-        local use_vertex_ai = false
-        local use_generative_ai = false
-
-        before_all(function()
-            -- Check if we have credentials for integration tests
-            actual_gemini_api_key = env.get("GEMINI_API_KEY")
-            actual_vertex_credentials = env.get("GOOGLE_CREDENTIALS")
-
-            if RUN_INTEGRATION_TESTS then
-                -- Determine which API to test
-                if actual_vertex_credentials and #actual_vertex_credentials > 10 then
-                    use_vertex_ai = true
-                    print("Integration tests will run with Vertex AI credentials")
-                end
-
-                if actual_gemini_api_key and #actual_gemini_api_key > 10 then
-                    use_generative_ai = true
-                    print("Integration tests will run with Generative AI API key")
-                end
-
-                if not use_vertex_ai and not use_generative_ai then
-                    print("Integration tests disabled - no valid credentials found")
-                    RUN_INTEGRATION_TESTS = false
-                end
-            else
-                print("Integration tests disabled - set ENABLE_INTEGRATION_TESTS=true to enable")
-            end
-        end)
-
         after_each(function()
             generate_handler._ctx = nil
             structured_output_handler._ctx = nil
@@ -48,13 +24,10 @@ local function define_tests()
         -- GENERATIVE AI API TESTS
         -- ============================================
 
-        describe("Generative AI - Text Generation", function()
-            it("should generate text with gemini-2.5-flash", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping Generative AI test - not enabled")
-                    return
-                end
+        describe("Generative AI - Text Generation" .. gemini_reason, function()
+            local it = gemini_it
 
+            it("should generate text with gemini-2.5-flash", function()
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -96,11 +69,6 @@ local function define_tests()
             end)
 
             it("should generate text with gemini-2.5-pro", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping gemini-2.5-pro test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -141,11 +109,6 @@ local function define_tests()
             end)
 
             it("should handle system instructions", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping system instructions test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -189,11 +152,6 @@ local function define_tests()
             end)
 
             it("should handle multi-turn conversations", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping multi-turn test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -241,11 +199,6 @@ local function define_tests()
             end)
 
             it("should respect max_tokens limit", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping max_tokens test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -284,11 +237,6 @@ local function define_tests()
             end)
 
             it("should handle empty assistant messages in conversation", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping empty message test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -334,11 +282,6 @@ local function define_tests()
             end)
 
             it("should handle developer role as system instruction", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping developer role test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -380,11 +323,6 @@ local function define_tests()
             end)
 
             it("should handle stop sequences", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping stop sequences test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -424,11 +362,6 @@ local function define_tests()
             end)
 
             it("should return metadata in response", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping metadata test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -465,11 +398,6 @@ local function define_tests()
             end)
 
             it("should handle mixed system and developer instructions", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping mixed instructions test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -515,13 +443,10 @@ local function define_tests()
             end)
         end)
 
-        describe("Generative AI - Tool Calling", function()
-            it("should call a single tool", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping tool calling test - not enabled")
-                    return
-                end
+        describe("Generative AI - Tool Calling" .. gemini_reason, function()
+            local it = gemini_it
 
+            it("should call a single tool", function()
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -584,11 +509,6 @@ local function define_tests()
             end)
 
             it("should handle tool_choice none mode", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping tool_choice none test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -643,11 +563,6 @@ local function define_tests()
             end)
 
             it("should handle tool_choice with specific tool name", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping specific tool choice test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -713,11 +628,6 @@ local function define_tests()
             end)
 
             it("should handle conversation with tool result", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping tool result test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -810,13 +720,10 @@ local function define_tests()
             end)
         end)
 
-        describe("Generative AI - Multimodal Input", function()
-            it("should handle image URL input", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping image URL test - not enabled")
-                    return
-                end
+        describe("Generative AI - Multimodal Input" .. gemini_reason, function()
+            local it = gemini_it
 
+            it("should handle image URL input", function()
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -867,11 +774,6 @@ local function define_tests()
             end)
 
             it("should handle base64 image input", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping base64 image test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -924,11 +826,6 @@ local function define_tests()
             end)
 
             it("should handle text and image combined", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping text+image test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -979,11 +876,6 @@ local function define_tests()
             end)
 
             it("should handle multiple images", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping multiple images test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1047,13 +939,10 @@ local function define_tests()
             end)
         end)
 
-        describe("Generative AI - Structured Output", function()
-            it("should generate simple structured output", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping structured output test - not enabled")
-                    return
-                end
+        describe("Generative AI - Structured Output" .. gemini_reason, function()
+            local it = gemini_it
 
+            it("should generate simple structured output", function()
                 structured_output_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1110,11 +999,6 @@ local function define_tests()
             end)
 
             it("should generate array in structured output", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping array structure test - not enabled")
-                    return
-                end
-
                 structured_output_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1179,11 +1063,6 @@ local function define_tests()
             end)
 
             it("should generate complex nested structure", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping complex nested test - not enabled")
-                    return
-                end
-
                 structured_output_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1266,11 +1145,6 @@ local function define_tests()
             end)
 
             it("should handle structured output with system instructions", function()
-                if not RUN_INTEGRATION_TESTS or not use_generative_ai then
-                    print("Skipping structured+system test - not enabled")
-                    return
-                end
-
                 structured_output_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1334,13 +1208,10 @@ local function define_tests()
         -- VERTEX AI TESTS
         -- ============================================
 
-        describe("Vertex AI - Text Generation", function()
-            it("should generate text with gemini-2.5-flash", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex AI test - not enabled")
-                    return
-                end
+        describe("Vertex AI - Text Generation" .. vertex_reason, function()
+            local it = vertex_it
 
+            it("should generate text with gemini-2.5-flash", function()
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1382,11 +1253,6 @@ local function define_tests()
             end)
 
             it("should generate text with gemini-2.5-pro", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex AI pro test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1427,11 +1293,6 @@ local function define_tests()
             end)
 
             it("should handle system instructions", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex system instructions test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1474,11 +1335,6 @@ local function define_tests()
             end)
 
             it("should handle multi-turn conversations", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex multi-turn test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1525,11 +1381,6 @@ local function define_tests()
             end)
 
             it("should respect max_tokens limit", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex max_tokens test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1567,11 +1418,6 @@ local function define_tests()
             end)
 
             it("should handle stop sequences", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex stop sequences test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1609,13 +1455,10 @@ local function define_tests()
             end)
         end)
 
-        describe("Vertex AI - Tool Calling", function()
-            it("should call a single tool", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex tool calling test - not enabled")
-                    return
-                end
+        describe("Vertex AI - Tool Calling" .. vertex_reason, function()
+            local it = vertex_it
 
+            it("should call a single tool", function()
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1678,11 +1521,6 @@ local function define_tests()
             end)
 
             it("should handle tool_choice none mode", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex tool_choice none test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1736,11 +1574,6 @@ local function define_tests()
             end)
 
             it("should handle tool_choice with specific tool name", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex specific tool choice test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1806,13 +1639,10 @@ local function define_tests()
             end)
         end)
 
-        describe("Vertex AI - Multimodal Input", function()
-            it("should handle image URL input", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex image URL test - not enabled")
-                    return
-                end
+        describe("Vertex AI - Multimodal Input" .. vertex_reason, function()
+            local it = vertex_it
 
+            it("should handle image URL input", function()
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1862,11 +1692,6 @@ local function define_tests()
             end)
 
             it("should handle base64 image input", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex base64 image test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1919,11 +1744,6 @@ local function define_tests()
             end)
 
             it("should handle text and image combined", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex text+image test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -1973,11 +1793,6 @@ local function define_tests()
             end)
 
             it("should handle multiple images", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex multiple images test - not enabled")
-                    return
-                end
-
                 generate_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -2040,13 +1855,10 @@ local function define_tests()
             end)
         end)
 
-        describe("Vertex AI - Structured Output", function()
-            it("should generate simple structured output", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex structured output test - not enabled")
-                    return
-                end
+        describe("Vertex AI - Structured Output" .. vertex_reason, function()
+            local it = vertex_it
 
+            it("should generate simple structured output", function()
                 structured_output_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -2103,11 +1915,6 @@ local function define_tests()
             end)
 
             it("should generate nested structured output", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex nested structure test - not enabled")
-                    return
-                end
-
                 structured_output_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
@@ -2172,11 +1979,6 @@ local function define_tests()
             end)
 
             it("should generate complex nested structure", function()
-                if not RUN_INTEGRATION_TESTS or not use_vertex_ai then
-                    print("Skipping Vertex complex nested test - not enabled")
-                    return
-                end
-
                 structured_output_handler._ctx = {
                     get = function(key)
                         if key == "client_id" then
