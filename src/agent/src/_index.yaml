@@ -63,7 +63,7 @@ entries:
     kind: library.lua
     meta:
       type: library
-      comment: Reads a tool's meta.approval (required, approve_all, summary, note, when) and decides whether one call asks for approval
+      comment: Reads a tool's meta.approval (required, approve_all, title, summary, note, names, when) and decides whether one call asks for approval
     source: file://approval_meta.lua
     modules:
       - json
