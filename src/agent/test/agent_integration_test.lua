@@ -7,12 +7,9 @@ local tool_caller = require("tool_caller")
 local prompt = require("prompt")
 local time = require("time")
 local json = require("json")
-local env = require("env")
+local store = require("store")
 
 local function define_integration_tests()
-    local enabled = env.get("ENABLE_INTEGRATION_TESTS") == "true"
-    local it = enabled and _G.it or _G.it_skip
-
     -- Test helpers for full chain testing
     local test_helpers = {}
 
@@ -357,6 +354,18 @@ Be concise but ALWAYS use the tools when requested.]],
             call_name or "Tool call", tool_result.message, tool_result.delay_applied or 0))
     end
 
+    -- Scripts the fixture model's next answer
+    function test_helpers.script_model(answer)
+        local s, err = store.get("app:test_store")
+        test.is_nil(err)
+        s:set("model_scenario", answer)
+        s:release()
+    end
+
+    function test_helpers.tool_call(id, name, arguments)
+        return { id = id, name = name, arguments = arguments }
+    end
+
     describe("Agent Integration Tests - Full Chain", function()
         before_all(function()
             print("\n" .. string.rep("=", 60))
@@ -370,14 +379,6 @@ Be concise but ALWAYS use the tools when requested.]],
             agent._contract = nil
             if package and package.loaded then
                 package.loaded.tool_caller = nil
-            end
-
-            -- Check environment
-            local openai_key = env.get("OPENAI_API_KEY")
-            if openai_key then
-                print("OpenAI API key found")
-            else
-                print("WARNING: No OpenAI API key found - some models may not work")
             end
         end)
 
@@ -397,6 +398,8 @@ Be concise but ALWAYS use the tools when requested.]],
             test.eq(compiled_spec.name, raw_spec.name)
             test.eq(compiled_spec.model, raw_spec.model)
             test.eq(compiled_spec.prompt, raw_spec.prompt)
+
+            test_helpers.script_model({ content = "Hello there, friend" })
 
             -- Execute basic agent step
             local execution = test_helpers.execute_agent_step(
@@ -439,6 +442,11 @@ Be concise but ALWAYS use the tools when requested.]],
             test.eq(compiled_spec.tools["fast_echo"].context.default_delay, 25)
             test.eq(compiled_spec.tools["slow_echo"].context.default_delay, 80)
             test.eq(compiled_spec.tools["fast_echo"].context.agent_id, raw_spec.id)
+
+            test_helpers.script_model({ tool_calls = {
+                test_helpers.tool_call("call_fast", "fast_echo", { message = "Speed test!" }),
+                test_helpers.tool_call("call_slow", "slow_echo", { message = "Thorough test!" })
+            } })
 
             -- Execute agent step to get tool calls
             local execution = test_helpers.execute_agent_step(
@@ -583,6 +591,11 @@ Be concise but ALWAYS use the tools when requested.]],
             -- Compile and create agent
             local agent_runner, compiled_spec = test_helpers.compile_and_create_agent(raw_spec)
 
+            test_helpers.script_model({ tool_calls = {
+                test_helpers.tool_call("call_context", "context_test_tool",
+                    { message = "Context precedence test", delay_ms = 40 })
+            } })
+
             -- Execute agent to get tool calls with automatic context attachment
             local execution = test_helpers.execute_agent_step(
                 agent_runner,
@@ -642,7 +655,13 @@ Be concise but ALWAYS use the tools when requested.]],
             -- Compile and create agent
             local agent_runner, compiled_spec = test_helpers.compile_and_create_agent(raw_spec)
 
-            -- Execute agent to get real LLM-generated tool calls
+            test_helpers.script_model({ tool_calls = {
+                test_helpers.tool_call("call_1", "test_tool_1", { message = "Sequential test 1", delay_ms = 30 }),
+                test_helpers.tool_call("call_2", "test_tool_2", { message = "Sequential test 2", delay_ms = 25 }),
+                test_helpers.tool_call("call_3", "test_tool_3", { message = "Sequential test 3", delay_ms = 35 })
+            } })
+
+            -- Execute agent to get the model's tool calls
             local execution = test_helpers.execute_agent_step(
                 agent_runner,
                 "Please call test_tool_1 with message 'Sequential test 1' and delay 30ms, test_tool_2 with message 'Sequential test 2' and delay 25ms, and test_tool_3 with message 'Sequential test 3' and delay 35ms - you MUST use all three tools",

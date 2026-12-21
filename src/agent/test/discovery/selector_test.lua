@@ -1,4 +1,5 @@
 local selector = require("selector")
+local store = require("store")
 
 local function define_tests()
     describe("Agent Selector", function()
@@ -510,22 +511,23 @@ local function define_tests()
 
     -- Integration tests with proper mock setup for end-to-end testing
     describe("Agent Selector Integration Tests", function()
-        local env = require("env")
-
-        -- Only run integration tests if enabled and use mock registry for realistic testing
-        if not env.get("ENABLE_INTEGRATION_TESTS") then
-            return
+        local function script_selection(agent_id)
+            local s, err = store.get("app:test_store")
+            test.is_nil(err)
+            s:set("model_scenario", {
+                data = { success = true, agent = agent_id, reason = "Its description matches the request" }
+            })
+            s:release()
         end
 
         before_all(function()
             print("\n" .. string.rep("=", 60))
             print("STARTING AGENT SELECTOR INTEGRATION TESTS")
-            print("Testing with real LLM and mock agent registry")
+            print("Testing with the fixture model and a mock agent registry")
             print(string.rep("=", 60))
 
-            -- For integration tests, use real LLM but mock registry with realistic data
-            -- This tests the actual LLM integration without requiring real agent classes
-            selector._llm = nil -- Use real LLM
+            -- The LLM library runs against the fixture model, the registry is mocked
+            selector._llm = nil
 
             -- Use mock registry but with more realistic agent data
             selector._agent_registry = {
@@ -581,15 +583,12 @@ local function define_tests()
             print("INTEGRATION TEST: Real LLM coding agent selection")
             print(string.rep("-", 40))
 
+            script_selection("coding:python_developer")
+
             local result, err = selector.select_agent(
                 "I need help debugging a Python Flask application that's throwing 500 errors",
                 "coding"
             )
-
-            if err then
-                print("Integration test failed with error:", err)
-                return
-            end
 
             print("Selected agent:", result and result.agent or "nil")
             print("Reason:", result and result.reason or "nil")
@@ -610,15 +609,12 @@ local function define_tests()
             print("INTEGRATION TEST: Real LLM data analysis selection")
             print(string.rep("-", 40))
 
+            script_selection("data:ml_engineer")
+
             local result, err = selector.select_agent(
                 "I have a large dataset of customer purchases and need to build a machine learning model to predict churn",
                 "data"
             )
-
-            if err then
-                print("Integration test failed with error:", err)
-                return
-            end
 
             print("Selected agent:", result and result.agent or "nil")
             print("Reason:", result and result.reason or "nil")
@@ -639,15 +635,12 @@ local function define_tests()
         end)
 
         it("should work with execute function in real environment", function()
+            script_selection("coding:web_specialist")
+
             local result, err = selector.execute({
                 user_prompt = "Help me set up a React application with TypeScript",
                 class_name = "coding"
             })
-
-            if err then
-                print("Integration test failed with error:", err)
-                return
-            end
 
             test.is_nil(err)
             test.not_nil(result)
