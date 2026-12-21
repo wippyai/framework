@@ -47,6 +47,16 @@ local function define_tests()
             test.is_nil(approval_guard.check(GUARDED, "app:tool", {}))
         end)
 
+        test.it("names the action when the declaration gives it a title", function()
+            entry.meta = { title = "Issues", input_schema = { type = "object", properties = {
+                action = { type = "string", enum = { "delete", "close" } } } },
+                approval = { required = true, when = { action = { "delete", "close" } }, title = { delete = "Delete issue" } } }
+            test.contains(approval_guard.check(GUARDED, "app:tool", { action = "delete" }):message(),
+                "Delete issue needs your approval")
+            test.contains(approval_guard.check(GUARDED, "app:tool", { action = "close" }):message(),
+                "Issues needs your approval")
+        end)
+
         test.it("refuses what asks, naming the tool by title, name or id", function()
             for expected, meta in pairs({ ["Send letter"] = { title = "Send letter", name = "send" }, send = { name = "send" },
                 ["app:tool"] = {} }) do
