@@ -1,5 +1,7 @@
 local providers = require("providers")
 local test = require("test")
+local registry = require("registry")
+local contract = require("contract")
 
 local function define_tests()
     describe("Providers Discovery Library", function()
@@ -145,8 +147,8 @@ local function define_tests()
 
         after_each(function()
             -- Reset the dependencies after each test
-            providers._registry = require("registry")
-            providers._contract = require("contract")
+            providers._registry = registry
+            providers._contract = contract
         end)
 
         describe("get_all", function()

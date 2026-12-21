@@ -36,6 +36,7 @@ local json = require("json")
 local http_client = require("http_client")
 local funcs = require("funcs")
 local store = require("store")
+local logger = require("logger")
 local page_registry = require("page_registry")
 local component_registry = require("component_registry")
 local static_meta = require("static_meta")
@@ -130,7 +131,7 @@ local function log_fetch_failure_once(kind: string, entry_id: string?, source: s
     -- Create the logger here, not at module load: a named logger created when
     -- the library loads is silently dropped when a function handler (such as
     -- the /pages/content endpoint) calls it later (seen on runtime 0.3.47a).
-    require("logger"):named("wippy.views"):error(M.describe_fetch_failure(kind, entry_id, source, err, over_http, via), {
+    logger:named("wippy.views"):error(M.describe_fetch_failure(kind, entry_id, source, err, over_http, via), {
         kind = kind, id = entry_id, source = source, over_http = over_http, http_reason = via, error = err,
     })
 end
@@ -501,7 +502,7 @@ local function log_dropped_css_once(component: string, source: string, reason: s
         if not claim_once("css:" .. component .. ":" .. source .. ":" .. reason) then
             return
         end
-        require("logger"):named("wippy.views"):warn(string.format(
+        logger:named("wippy.views"):warn(string.format(
             "Component \"%s\": the `css` block from the %s is ignored. Reason: %s. "
             .. "The component still loads, but it declares no CSS parts or properties from that source.",
             component, source, reason

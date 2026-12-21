@@ -1,5 +1,6 @@
 local generate = require("google_generate")
 local tests = require("test")
+local google_config = require("google_config")
 
 local function define_tests()
     describe("Google Generate Handler", function()
@@ -1122,7 +1123,7 @@ local function define_tests()
 
                 generate._contract = {
                     get = function(contract_id)
-                        tests.eq(contract_id, require("google_config").CLIENT_CONTRACT_ID)
+                        tests.eq(contract_id, google_config.CLIENT_CONTRACT_ID)
                         return mock_contract, nil
                     end
                 }

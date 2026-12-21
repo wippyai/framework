@@ -1,13 +1,12 @@
+local checkpoint_runtime = require("checkpoint_runtime")
+local compiler = require("compiler")
+
 local function define_tests()
     describe("Agent checkpoint runtime", function()
-        local checkpoint_runtime
-        local compiler
         local calls
         local behaviors
 
         before_each(function()
-            checkpoint_runtime = require("checkpoint_runtime")
-            compiler = require("compiler")
             calls = {}
             behaviors = {}
 
@@ -54,9 +53,7 @@ local function define_tests()
 
         after_each(function()
             compiler._traits = nil
-            compiler = nil
             checkpoint_runtime._contract = nil
-            checkpoint_runtime = nil
             calls = nil
             behaviors = nil
         end)

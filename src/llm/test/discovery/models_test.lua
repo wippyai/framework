@@ -1,5 +1,6 @@
 local models = require("models")
 local test = require("test")
+local registry = require("registry")
 
 local function define_tests()
     describe("Models Discovery Library", function()
@@ -214,7 +215,7 @@ local function define_tests()
 
         after_each(function()
             -- Reset the registry after each test
-            models._registry = require("registry")
+            models._registry = registry
         end)
 
         describe("get_by_name", function()
