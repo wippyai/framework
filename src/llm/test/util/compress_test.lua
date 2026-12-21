@@ -3,8 +3,6 @@ local env = require("env")
 local test = require("test")
 
 local function define_tests()
-    local RUN_INTEGRATION_TESTS = env.get("ENABLE_INTEGRATION_TESTS") == "true"
-
     describe("Compress Library", function()
 
         after_each(function()
@@ -437,16 +435,12 @@ local function define_tests()
         end)
 
         describe("Integration Tests", function()
-            it("should compress real content with OpenAI", function()
-                if not RUN_INTEGRATION_TESTS then
-                    return
-                end
+            local openai_api_key = env.get("OPENAI_API_KEY")
+            local live = env.get("ENABLE_INTEGRATION_TESTS") == "true" and openai_api_key ~= nil and #openai_api_key >= 10
+            local live_it = live and _G.it or _G.it_skip
+            local skip_reason = live and "" or " (skipped: set ENABLE_INTEGRATION_TESTS=true and OPENAI_API_KEY)"
 
-                local openai_api_key = env.get("OPENAI_API_KEY")
-                if not openai_api_key or #openai_api_key < 10 then
-                    return
-                end
-
+            live_it("should compress real content with OpenAI" .. skip_reason, function()
                 local content = [[
 Artificial intelligence (AI) is a branch of computer science that aims to create intelligent machines capable of performing tasks that typically require human intelligence. These tasks include learning, reasoning, problem-solving, perception, and language understanding. AI systems use algorithms and computational models to process information, make decisions, and adapt to new situations.
 

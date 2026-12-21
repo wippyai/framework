@@ -8,7 +8,6 @@ local json = require("json")
 local env = require("env")
 
 local function define_tests()
-    local RUN_INTEGRATION_TESTS = env.get("ENABLE_INTEGRATION_TESTS") == "true"
     local CLAUDE_MODEL = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
     local CLAUDE_THINKING_MODEL = "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
     local LLAMA_MODEL = "us.meta.llama4-maverick-17b-instruct-v1:0"
@@ -19,33 +18,17 @@ local function define_tests()
     local COHERE_V3_EMBED_MODEL = "cohere.embed-english-v3"
     local COHERE_V4_EMBED_MODEL = "us.cohere.embed-v4:0"
 
-    describe("Bedrock Integration Tests", function()
+    local live = env.get("ENABLE_INTEGRATION_TESTS") == "true"
+    if live then
+        local _, creds_err = bedrock_credentials.resolve()
+        live = creds_err == nil
+    end
+    local it = live and _G.it or _G.it_skip
+    local skip_reason = live and "" or " (skipped: set ENABLE_INTEGRATION_TESTS=true and AWS credentials)"
 
-        before_all(function()
-            if RUN_INTEGRATION_TESTS then
-                local _, creds_err = bedrock_credentials.resolve()
-                if creds_err then
-                    print("Bedrock integration tests disabled - " .. tostring(creds_err))
-                    RUN_INTEGRATION_TESTS = false
-                    return
-                end
-                print("Bedrock integration tests enabled")
-                print("  Claude: " .. CLAUDE_MODEL)
-                print("  Llama: " .. LLAMA_MODEL)
-                print("  Mistral: " .. MISTRAL_MODEL)
-                print("  Nova: " .. NOVA_MODEL)
-                print("  Titan embed: " .. TITAN_EMBED_MODEL)
-                print("  Cohere v3: " .. COHERE_V3_EMBED_MODEL)
-                print("  Cohere v4: " .. COHERE_V4_EMBED_MODEL)
-            else
-                print("Bedrock integration tests disabled - set ENABLE_INTEGRATION_TESTS=true to enable")
-            end
-        end)
-
+    describe("Bedrock Integration Tests" .. skip_reason, function()
         describe("Status Check", function()
             it("should report healthy status via Converse", function()
-                if not RUN_INTEGRATION_TESTS then return end
-
                 local response = status_handler.handler({ model = CLAUDE_MODEL })
 
                 test.is_true(response.success, "Status check failed: " .. (response.message or "unknown"))
@@ -55,8 +38,6 @@ local function define_tests()
 
         describe("Text Generation (Converse API)", function()
             it("should generate text successfully", function()
-                if not RUN_INTEGRATION_TESTS then return end
-
                 local response, err = generate_handler.handler({
                     model = CLAUDE_MODEL,
                     messages = {
@@ -76,8 +57,6 @@ local function define_tests()
             end)
 
             it("should respect system messages", function()
-                if not RUN_INTEGRATION_TESTS then return end
-
                 local response, err = generate_handler.handler({
                     model = CLAUDE_MODEL,
                     messages = {
@@ -97,8 +76,6 @@ local function define_tests()
 
         describe("Tool Calling (Converse API)", function()
             it("should make tool calls", function()
-                if not RUN_INTEGRATION_TESTS then return end
-
                 local response, err = generate_handler.handler({
                     model = CLAUDE_MODEL,
                     messages = {
@@ -134,8 +111,6 @@ local function define_tests()
 
         describe("Structured Output (Converse API)", function()
             it("should extract structured data", function()
-                if not RUN_INTEGRATION_TESTS then return end
-
                 local response, err = structured_output_handler.handler({
                     model = CLAUDE_MODEL,
                     messages = {
@@ -171,8 +146,6 @@ local function define_tests()
 
         describe("Streaming (Converse API)", function()
             it("should stream text generation", function()
-                if not RUN_INTEGRATION_TESTS then return end
-
                 local streaming_events = {}
                 local mock_streamer = {
                     buffer_content = function(self, chunk)
@@ -214,8 +187,6 @@ local function define_tests()
 
         describe("Titan Embeddings (InvokeModel)", function()
             it("should generate single embedding", function()
-                if not RUN_INTEGRATION_TESTS then return end
-
                 local response, err = embed_handler.handler({
                     model = TITAN_EMBED_MODEL,
                     input = "Hello world"
@@ -232,8 +203,6 @@ local function define_tests()
             end)
 
             it("should generate multiple embeddings", function()
-                if not RUN_INTEGRATION_TESTS then return end
-
                 local response, err = embed_handler.handler({
                     model = TITAN_EMBED_MODEL,
                     input = { "First text", "Second text" }
@@ -249,8 +218,6 @@ local function define_tests()
             end)
 
             it("should respect dimensions option", function()
-                if not RUN_INTEGRATION_TESTS then return end
-
                 local response, err = embed_handler.handler({
                     model = TITAN_EMBED_MODEL,
                     input = "Test dimensions",
@@ -267,8 +234,6 @@ local function define_tests()
 
         describe("Cohere Embeddings (InvokeModel)", function()
             it("should generate single embedding", function()
-                if not RUN_INTEGRATION_TESTS then return end
-
                 local response, err = embed_handler.handler({
                     model = COHERE_V3_EMBED_MODEL,
                     input = "Hello world"
@@ -284,8 +249,6 @@ local function define_tests()
             end)
 
             it("should generate batch embeddings", function()
-                if not RUN_INTEGRATION_TESTS then return end
-
                 local response, err = embed_handler.handler({
                     model = COHERE_V3_EMBED_MODEL,
                     input = { "First", "Second", "Third" }
@@ -301,7 +264,6 @@ local function define_tests()
 
         describe("Multi-model Text Generation via Converse", function()
             it("should generate with Llama 4 Maverick", function()
-                if not RUN_INTEGRATION_TESTS then return end
                 local response, err = generate_handler.handler({
                     model = LLAMA_MODEL,
                     messages = { { role = "user", content = { { type = "text", text = "Say hi in 3 words" } } } },
@@ -314,7 +276,6 @@ local function define_tests()
             end)
 
             it("should generate with Mistral Pixtral Large", function()
-                if not RUN_INTEGRATION_TESTS then return end
                 local response, err = generate_handler.handler({
                     model = MISTRAL_MODEL,
                     messages = { { role = "user", content = { { type = "text", text = "Say hi in 3 words" } } } },
@@ -327,7 +288,6 @@ local function define_tests()
             end)
 
             it("should generate with Nova Lite", function()
-                if not RUN_INTEGRATION_TESTS then return end
                 local response, err = generate_handler.handler({
                     model = NOVA_MODEL,
                     messages = { { role = "user", content = { { type = "text", text = "Say hi in 3 words" } } } },
@@ -340,7 +300,6 @@ local function define_tests()
             end)
 
             it("should make tool calls with Nova Lite", function()
-                if not RUN_INTEGRATION_TESTS then return end
                 local response, err = generate_handler.handler({
                     model = NOVA_MODEL,
                     messages = {
@@ -368,7 +327,6 @@ local function define_tests()
             end)
 
             it("should recover tool calls from text-embedded JSON (Llama 3.3 fallback)", function()
-                if not RUN_INTEGRATION_TESTS then return end
                 local response, err = generate_handler.handler({
                     model = "us.meta.llama3-3-70b-instruct-v1:0",
                     messages = {
@@ -395,7 +353,6 @@ local function define_tests()
             end)
 
             it("should do structured output with Mistral Pixtral (toolChoice.any)", function()
-                if not RUN_INTEGRATION_TESTS then return end
                 local response, err = structured_output_handler.handler({
                     model = MISTRAL_MODEL,
                     messages = {
@@ -422,7 +379,6 @@ local function define_tests()
             end)
 
             it("should make tool calls with Llama 4 Maverick", function()
-                if not RUN_INTEGRATION_TESTS then return end
                 local response, err = generate_handler.handler({
                     model = LLAMA_MODEL,
                     messages = {
@@ -451,7 +407,6 @@ local function define_tests()
 
         describe("Thinking / Reasoning via Claude", function()
             it("should return thinking blocks when thinking_effort is set", function()
-                if not RUN_INTEGRATION_TESTS then return end
                 local response, err = generate_handler.handler({
                     model = CLAUDE_THINKING_MODEL,
                     messages = {
@@ -473,7 +428,6 @@ local function define_tests()
 
         describe("Cohere v4 Embeddings", function()
             it("should generate embeddings with Cohere v4", function()
-                if not RUN_INTEGRATION_TESTS then return end
                 local response, err = embed_handler.handler({
                     model = COHERE_V4_EMBED_MODEL,
                     input = "Hello from Cohere v4"
@@ -486,7 +440,6 @@ local function define_tests()
             end)
 
             it("should respect Cohere v4 dimensions option", function()
-                if not RUN_INTEGRATION_TESTS then return end
                 local response, err = embed_handler.handler({
                     model = COHERE_V4_EMBED_MODEL,
                     input = "Test dimensions",
@@ -499,7 +452,6 @@ local function define_tests()
             end)
 
             it("should accept Cohere v4 input_type override", function()
-                if not RUN_INTEGRATION_TESTS then return end
                 local response, err = embed_handler.handler({
                     model = COHERE_V4_EMBED_MODEL,
                     input = "search query text",
@@ -514,7 +466,6 @@ local function define_tests()
 
         describe("Titan v1 Embeddings", function()
             it("should generate embeddings with Titan v1", function()
-                if not RUN_INTEGRATION_TESTS then return end
                 local response, err = embed_handler.handler({
                     model = TITAN_V1_EMBED_MODEL,
                     input = "Hello from Titan v1"
@@ -530,8 +481,6 @@ local function define_tests()
 
         describe("Error Handling", function()
             it("should return error for invalid model", function()
-                if not RUN_INTEGRATION_TESTS then return end
-
                 local response, err = generate_handler.handler({
                     model = "nonexistent.model-v1:0",
                     messages = {
