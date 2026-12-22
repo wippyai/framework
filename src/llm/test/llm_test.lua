@@ -1142,6 +1142,70 @@ local function define_tests()
                 test.eq(err:message(), "No model is set up for the class")
             end)
 
+            it("names the kind of a bound resolver's error when discovery finds nothing", function()
+                local sentence = "The provider behind the class is unavailable"
+                for model, standard in pairs({
+                    premium = "Model or class not found: premium",
+                    ["class:premium"] = "No models found for class: premium",
+                }) do
+                    for kind, message in pairs({
+                        [errors.UNAVAILABLE] = sentence,
+                        [errors.NOT_FOUND] = sentence,
+                        [errors.INTERNAL] = standard,
+                        [errors.PERMISSION_DENIED] = standard,
+                    }) do
+                        llm._model_resolver = {
+                            resolve = function()
+                                return nil, errors.new({ kind = kind, retryable = true, message = sentence })
+                            end
+                        }
+                        local card, resolve_err = llm.resolve_model(model)
+                        local result, generate_err = llm.generate("Hello", { model = model })
+                        test.is_nil(card)
+                        test.is_nil(result)
+                        for _, err in ipairs({ resolve_err, generate_err }) do
+                            test.eq(err:kind(), errors.NOT_FOUND)
+                            test.is_false(err:retryable())
+                            test.eq(err:message(), message)
+                            test.eq(err:details().error_type, llm.ERROR_TYPE.MODEL_ERROR)
+                            test.eq(err:details().model, model)
+                            test.eq(err:details().resolver_kind, kind)
+                        end
+                    end
+                end
+            end)
+
+            it("answers without a resolver kind when no resolver ends in a typed error", function()
+                local resolvers = {
+                    { resolve = function() return nil, "resolver backend unavailable" end },
+                    { resolve = function() return nil end },
+                }
+                for index = 1, 3 do
+                    llm._model_resolver = resolvers[index]
+                    for model, message in pairs({
+                        premium = "Model or class not found: premium",
+                        ["class:premium"] = "No models found for class: premium",
+                    }) do
+                        local card, err = llm.resolve_model(model)
+                        test.is_nil(card)
+                        test.eq(err:kind(), errors.NOT_FOUND)
+                        test.eq(err:message(), message)
+                        test.is_nil(err:details().resolver_kind)
+                    end
+                end
+            end)
+
+            it("uses discovery when a bound resolver returns a typed error for a known model", function()
+                llm._model_resolver = {
+                    resolve = function()
+                        return nil, errors.new({ kind = errors.UNAVAILABLE, message = "The catalog is unavailable" })
+                    end
+                }
+                local card, err = llm.resolve_model("gpt-4o")
+                test.is_nil(err)
+                test.eq(card.name, "gpt-4o")
+            end)
+
             it("falls through to discovery when a bound resolver returns an untyped error", function()
                 llm._model_resolver = {
                     resolve = function(self, args)

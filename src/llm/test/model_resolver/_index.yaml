@@ -1,12 +1,13 @@
 version: "1.0"
 namespace: app.model_resolver
 entries:
-  # The default model resolver binding of the test application; it declines every
-  # identifier, so resolution through it is the built-in discovery.
+  # The default model resolver binding of the test application. It answers the
+  # resolver-* identifiers with an error each and declines every other identifier,
+  # so their resolution through it is the built-in discovery.
   - name: resolver
     kind: contract.binding
     meta:
-      comment: Default model resolver that declines every identifier
+      comment: Default model resolver that declines every identifier but its own error cases
     contracts:
       - contract: wippy.llm:model_resolver
         default: true
@@ -54,4 +55,11 @@ entries:
     policy:
       resources: wippy.llm:model_resolver
       actions: [contract.get]
+      effect: deny
+
+  - name: deny_call
+    kind: security.policy
+    policy:
+      resources: resolve
+      actions: [contract.call]
       effect: deny
