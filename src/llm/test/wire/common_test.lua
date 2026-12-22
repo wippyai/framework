@@ -206,6 +206,14 @@ local function options(driver, extra: {[string]: any}?)
     return out
 end
 
+-- The runtime words an expired client timeout by the moment it fires.
+local function assert_timed_out(message)
+    local text = tostring(message)
+    if not (text:find("Client.Timeout", 1, true) or text:find("context deadline exceeded", 1, true)) then
+        test.eq(text, "a client timeout")
+    end
+end
+
 local function define_tests()
     describe("LLM provider wire", function()
         for _, driver in ipairs(DRIVERS) do
@@ -320,7 +328,7 @@ local function define_tests()
                     test.is_nil(outcome)
                     test.eq(err.status_code, 0)
                     test.contains(err.message, "Connection failed")
-                    test.contains(err.message, "context deadline exceeded")
+                    assert_timed_out(err.message)
                 end)
 
                 it("fails a stream that stalls past the client timeout", function()
@@ -331,7 +339,7 @@ local function define_tests()
                     local outcome, err = driver.call(vendor.url, options(driver, { stream = true, timeout = "500ms" }))
 
                     test.is_nil(outcome)
-                    test.contains(tostring(err.message), "context deadline exceeded")
+                    assert_timed_out(err.message)
                 end)
             end)
         end
