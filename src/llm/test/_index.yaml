@@ -1772,6 +1772,14 @@ entries:
     path: /{scenario}/{path...}
     func: app:wire_server
 
+  - name: wire_model_post
+    kind: http.endpoint
+    meta:
+      router: app:wire_router
+    method: POST
+    path: /{scenario}/model/{model}/{operation}
+    func: app:wire_server
+
   - name: wire_get
     kind: http.endpoint
     meta:
@@ -1891,4 +1899,26 @@ entries:
       wire: app:wire
       key: app:wire_throwaway_key
       generate_handler: wippy.llm.google:generate
+    method: run_tests
+
+  - name: wire_bedrock_test
+    kind: function.lua
+    meta:
+      name: Bedrock wire
+      type: test
+      group: LLM / Wire
+      comment: SigV4 vectors and the Bedrock handlers against local endpoints in the Converse API shapes
+    source: file://wire/bedrock_test.lua
+    modules:
+      - base64
+      - json
+      - process
+      - time
+    imports:
+      test: wippy.test:test
+      wire: app:wire
+      sigv4: wippy.llm.bedrock:sigv4
+      bedrock_client: wippy.llm.bedrock:client
+      generate_handler: wippy.llm.bedrock:generate
+      embed_handler: wippy.llm.bedrock:embed
     method: run_tests

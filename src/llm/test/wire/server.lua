@@ -23,9 +23,13 @@ local function handler()
     local headers = {}
     for name, value in pairs(req:headers()) do headers[string.lower(name)] = value end
     local seen = scripts:get("seen:" .. scenario) or {}
+    -- A model route matches only when the model id arrives as one path segment.
+    local model = req:param("model")
     seen[#seen + 1] = {
         method = req:method(),
-        path = "/" .. req:param("path"),
+        model = model,
+        path = model and ("/model/{model}/" .. req:param("operation")) or ("/" .. req:param("path")),
+        host = req:host(),
         query = req:query_params(),
         headers = headers,
         body = req:has_body() and req:body() or "",
