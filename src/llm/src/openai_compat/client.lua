@@ -316,6 +316,7 @@ function openai_client.process_stream(stream_response, callbacks)
             chunk = leftover .. chunk
             leftover = ""
         end
+        chunk = transport.lf_lines(chunk)
 
         local last_boundary = 0
         local pos = 1
