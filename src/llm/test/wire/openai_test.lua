@@ -142,6 +142,26 @@ local function define_tests()
             test.eq(err:details().stream_started, true)
         end)
 
+        it("fails a stream that ends before a terminal event", function()
+            local stream = wire.sse({
+                { event = "response.created", data = { type = "response.created", response = { id = "resp_01", status = "in_progress" } } },
+                { event = "response.output_text.delta", data = { type = "response.output_text.delta", delta = "A partial answer." } },
+            })
+            local vendor = wire.serve(wire.stream_reply(wire.cut(stream, 16)))
+            connect(vendor.url)
+            local inbox = wire.inbox("wire_openai_cut")
+
+            local response, err = generate_handler.handler(request({
+                stream = { reply_to = process.pid(), topic = "wire_openai_cut" } }))
+            local chunks = inbox()
+
+            test.is_nil(response)
+            test.contains(err:message(), "before a terminal event")
+            test.eq(err:details().stream_started, true)
+            test.eq(chunks[#chunks].type, "error")
+            test.contains(chunks[#chunks].error.message, "before a terminal event")
+        end)
+
         it("maps an exhausted quota to a payment failure", function()
             local vendor = wire.serve(wire.json_reply({ error = { message = "You exceeded your current quota",
                 type = "insufficient_quota", param = json.null, code = "insufficient_quota" } }, 429))

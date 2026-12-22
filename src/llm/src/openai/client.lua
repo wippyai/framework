@@ -317,8 +317,9 @@ function openai_client.process_stream(stream_response, callbacks): (string?, any
     end
 
     local leftover = ""
+    local eof = false
 
-    while true do
+    while not eof do
         local chunk, err = stream_response.stream:read()
 
         if err then
@@ -335,6 +336,7 @@ function openai_client.process_stream(stream_response, callbacks): (string?, any
             -- events are still observed.
             chunk = leftover .. "\n\n"
             leftover = ""
+            eof = true
         end
         if chunk == "" then goto continue end
 
@@ -498,7 +500,13 @@ function openai_client.process_stream(stream_response, callbacks): (string?, any
         ::continue::
     end
 
-    return finish_stream()
+    local error_info = {
+        message = "OpenAI Responses stream ended before a terminal event",
+        status_code = 500
+    }
+    on_error(error_info)
+    close_stream()
+    return nil, error_info.message, { error = error_info }
 end
 
 return openai_client
