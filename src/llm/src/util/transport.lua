@@ -262,6 +262,13 @@ local VERBS = {
     DELETE = "delete"
 }
 
+-- SSE permits CRLF and CR as well as LF. A reader normalizes after joining the
+-- previous partial chunk, so a pair split across reads stays one line ending.
+function transport.lf_lines(text: string): string
+    local lines = text:gsub("\r\n", "\n"):gsub("\r", "\n")
+    return lines
+end
+
 -- The error body of a refused stream arrives over any number of reads. A read
 -- failure ends it with what has arrived; the status already states the failure.
 function transport.read_error_body(stream: any): string

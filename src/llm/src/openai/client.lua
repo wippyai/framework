@@ -343,10 +343,7 @@ function openai_client.process_stream(stream_response, callbacks): (string?, any
             leftover = ""
         end
 
-        -- SSE permits CRLF as well as LF. Normalize only after joining the
-        -- previous partial chunk so a CR/LF pair split across reads remains a
-        -- single line ending.
-        chunk = chunk:gsub("\r\n", "\n"):gsub("\r", "\n")
+        chunk = transport.lf_lines(chunk)
 
         local last_boundary = 0
         local pos = 1
