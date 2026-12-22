@@ -295,6 +295,13 @@ function transport.dispatch(http: any, method: string, url: string, options: {[s
     for key, value in pairs(options) do request_options[key] = value end
     request_options.timeout = string.format("%.0fms", math.max(1, math.floor(timeout_ms)))
     local response, err = http[verb](url, request_options)
+    -- Field names are case-insensitive and the runtime delivers them in canonical
+    -- case; every driver reads them by their lower-case name.
+    if response and response.headers then
+        local headers = {}
+        for name, value in pairs(response.headers) do headers[tostring(name):lower()] = value end
+        response.headers = headers
+    end
     return response :: HttpResponse?, err and tostring(err) or nil
 end
 
