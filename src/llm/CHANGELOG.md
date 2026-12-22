@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.36](https://github.com/wippyai/framework/compare/llm-v0.5.35...llm-v0.5.36) (2026-12-22)
+
+
+### Bug Fixes
+
+* **llm:** a missing model carries the message and the kind of the resolver's error ([7803bb2](https://github.com/wippyai/framework/commit/7803bb2fe1cf92f7169bc0715e892f5fbc48d6f1))
+
 ## [0.5.35](https://github.com/wippyai/framework/compare/llm-v0.5.34...llm-v0.5.35) (2026-12-22)
 
 
