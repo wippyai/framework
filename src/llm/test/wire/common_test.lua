@@ -320,7 +320,7 @@ local function define_tests()
                     test.is_nil(outcome)
                     test.eq(err.status_code, 0)
                     test.contains(err.message, "Connection failed")
-                    test.contains(err.message, "Client.Timeout")
+                    test.contains(err.message, "context deadline exceeded")
                 end)
 
                 it("fails a stream that stalls past the client timeout", function()
@@ -331,7 +331,7 @@ local function define_tests()
                     local outcome, err = driver.call(vendor.url, options(driver, { stream = true, timeout = "500ms" }))
 
                     test.is_nil(outcome)
-                    test.contains(tostring(err.message), "Client.Timeout")
+                    test.contains(tostring(err.message), "context deadline exceeded")
                 end)
             end)
         end
