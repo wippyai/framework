@@ -97,7 +97,7 @@ local function parse_error_response(http_response: transport.HttpResponse): tran
 
     local error_body = http_response.body
     if http_response.stream and (not error_body or error_body == "" or error_body == "no body") then
-        error_body = http_response.stream:read(4096) :: string?
+        error_body = transport.read_error_body(http_response.stream)
     end
 
     if error_body and error_body ~= "" and error_body ~= "no body" then
