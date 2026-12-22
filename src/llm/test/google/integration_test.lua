@@ -4,11 +4,11 @@ local structured_output_handler = require("google_structured_output")
 local env = require("env")
 
 local function define_tests()
-    local enabled = env.get("ENABLE_INTEGRATION_TESTS") == "true"
+    local RUN_INTEGRATION_TESTS = env.get("ENABLE_INTEGRATION_TESTS") == "true"
     local gemini_key = env.get("GEMINI_API_KEY")
     local vertex_credentials = env.get("GOOGLE_CREDENTIALS")
-    local gemini_live = enabled and gemini_key ~= nil and #gemini_key > 10
-    local vertex_live = enabled and vertex_credentials ~= nil and #vertex_credentials > 10
+    local gemini_live = RUN_INTEGRATION_TESTS and gemini_key ~= nil and #gemini_key > 10
+    local vertex_live = RUN_INTEGRATION_TESTS and vertex_credentials ~= nil and #vertex_credentials > 10
     local gemini_it = gemini_live and _G.it or _G.it_skip
     local vertex_it = vertex_live and _G.it or _G.it_skip
     local gemini_reason = gemini_live and "" or " (skipped: set ENABLE_INTEGRATION_TESTS=true and GEMINI_API_KEY)"

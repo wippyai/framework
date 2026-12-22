@@ -18,7 +18,8 @@ local function define_tests()
     local COHERE_V3_EMBED_MODEL = "cohere.embed-english-v3"
     local COHERE_V4_EMBED_MODEL = "us.cohere.embed-v4:0"
 
-    local live = env.get("ENABLE_INTEGRATION_TESTS") == "true"
+    local RUN_INTEGRATION_TESTS = env.get("ENABLE_INTEGRATION_TESTS") == "true"
+    local live = RUN_INTEGRATION_TESTS
     if live then
         local _, creds_err = bedrock_credentials.resolve()
         live = creds_err == nil

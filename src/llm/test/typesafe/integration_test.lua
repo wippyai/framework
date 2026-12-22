@@ -7,9 +7,9 @@ local DRIVER_ID = "wippy.llm.typesafe:driver"
 local function define_tests()
     -- A provider-specific opt-in exercises Jev without enabling unrelated
     -- integration suites that require other vendors' credentials.
-    local enabled = env.get("ENABLE_INTEGRATION_TESTS") == "true" or env.get("TYPESAFE_INTEGRATION_TESTS") == "true"
+    local RUN_INTEGRATION_TESTS = env.get("ENABLE_INTEGRATION_TESTS") == "true" or env.get("TYPESAFE_INTEGRATION_TESTS") == "true"
     local actual_api_key = env.get("TYPESAFE_API_KEY")
-    local live = enabled and actual_api_key ~= nil and #actual_api_key > 10
+    local live = RUN_INTEGRATION_TESTS and actual_api_key ~= nil and #actual_api_key > 10
     local skip_reason = live and "" or " (skipped: set TYPESAFE_INTEGRATION_TESTS=true and TYPESAFE_API_KEY)"
     local it = live and _G.it or _G.it_skip
 
