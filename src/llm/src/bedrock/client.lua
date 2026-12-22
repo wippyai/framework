@@ -236,15 +236,21 @@ local function signed_request(path, payload, options): (any, transport.RequestEr
     return parsed
 end
 
+-- The model id is one URI label: an ARN carries ":" and "/", which the label
+-- escapes. SigV4 signs the sent path, so the signature escapes it a second time.
+local function model_path(model_id, operation: string): string
+    return "/model/" .. sigv4.uri_encode(tostring(model_id)) .. "/" .. operation
+end
+
 -- InvokeModel: POST /model/{modelId}/invoke
 function bedrock_client.invoke(model_id, payload, options)
-    local path = "/model/" .. model_id .. "/invoke"
+    local path = model_path(model_id, "invoke")
     return signed_request(path, payload, options)
 end
 
 -- Converse: POST /model/{modelId}/converse
 function bedrock_client.converse(model_id, payload, options)
-    local path = "/model/" .. model_id .. "/converse"
+    local path = model_path(model_id, "converse")
     local response, err = signed_request(path, payload, options)
     if response and response.additionalModelResponseFields then
         response.metadata.input_transformations = response.additionalModelResponseFields.input_transformations
@@ -256,7 +262,7 @@ end
 function bedrock_client.converse_stream(model_id, payload, options)
     options = options or {}
     options.stream = true
-    local path = "/model/" .. model_id .. "/converse-stream"
+    local path = model_path(model_id, "converse-stream")
     return signed_request(path, payload, options)
 end
 
