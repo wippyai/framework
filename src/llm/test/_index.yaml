@@ -1922,3 +1922,19 @@ entries:
       generate_handler: wippy.llm.bedrock:generate
       embed_handler: wippy.llm.bedrock:embed
     method: run_tests
+
+  - name: wire_typesafe_test
+    kind: function.lua
+    meta:
+      name: TypeSafe wire
+      type: test
+      group: LLM / Wire
+      comment: The TypeSafe driver binding opened with api_key and base_url against a local endpoint
+    source: file://wire/typesafe_test.lua
+    modules:
+      - contract
+      - json
+    imports:
+      test: wippy.test:test
+      wire: app:wire
+    method: run_tests
