@@ -167,7 +167,7 @@ local function define_tests()
             local sent = vendor.requests()[1]
             test.eq(sent.path, "/v1/embeddings")
             test.eq(json.decode(sent.body).input[2], "second")
-            local vectors: any = response.result.embeddings
+            local vectors = (response :: any).result.embeddings
             test.eq(vectors[2][2], 1)
             test.eq(response.tokens.total_tokens, 4)
         end)

@@ -172,7 +172,7 @@ local function define_tests()
             test.eq(body.input[2], "second")
             test.eq(body.dimensions, 2)
             test.eq(body.encoding_format, "float")
-            local vectors: any = response.result.embeddings
+            local vectors = (response :: any).result.embeddings
             test.eq(vectors[1][2], -0.5)
             test.eq(vectors[2][1], 0.125)
             test.eq(response.tokens.prompt_tokens, 4)
