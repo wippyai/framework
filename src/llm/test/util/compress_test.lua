@@ -6,6 +6,8 @@ local llm = require("llm")
 local text = require("text")
 
 local function define_tests()
+    local RUN_INTEGRATION_TESTS = env.get("ENABLE_INTEGRATION_TESTS") == "true"
+
     describe("Compress Library", function()
 
         after_each(function()
@@ -439,7 +441,7 @@ local function define_tests()
 
         describe("Integration Tests", function()
             local openai_api_key = env.get("OPENAI_API_KEY")
-            local live = env.get("ENABLE_INTEGRATION_TESTS") == "true" and openai_api_key ~= nil and #openai_api_key >= 10
+            local live = RUN_INTEGRATION_TESTS and openai_api_key ~= nil and #openai_api_key >= 10
             local live_it = live and _G.it or _G.it_skip
             local skip_reason = live and "" or " (skipped: set ENABLE_INTEGRATION_TESTS=true and OPENAI_API_KEY)"
 

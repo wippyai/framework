@@ -8,7 +8,8 @@ local llm = require("llm")
 
 local function define_tests()
     local api_key = env.get("ANTHROPIC_API_KEY")
-    local live = env.get("ENABLE_INTEGRATION_TESTS") == "true" and api_key ~= nil and #api_key > 10
+    local RUN_INTEGRATION_TESTS = env.get("ENABLE_INTEGRATION_TESTS") == "true"
+    local live = RUN_INTEGRATION_TESTS and api_key ~= nil and #api_key > 10
     local skip_reason = live and "" or " (skipped: set ENABLE_INTEGRATION_TESTS=true and ANTHROPIC_API_KEY)"
     local it = live and _G.it or _G.it_skip
 
