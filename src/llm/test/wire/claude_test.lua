@@ -202,6 +202,31 @@ local function define_tests()
             test.eq(chunks[#chunks].error.message, "Overloaded")
         end)
 
+        it("fails a stream that ends before message_stop", function()
+            local stream = wire.sse({
+                { event = "message_start", data = { type = "message_start", message = { id = "msg_01", type = "message",
+                    role = "assistant", model = MODEL, content = {}, usage = { input_tokens = 10, output_tokens = 1 } } } },
+                { event = "content_block_start", data = { type = "content_block_start", index = 0,
+                    content_block = { type = "text", text = "" } } },
+                { event = "content_block_delta", data = { type = "content_block_delta", index = 0,
+                    delta = { type = "text_delta", text = "A partial answer." } } },
+            })
+            local vendor = wire.serve(wire.stream_reply(wire.cut(stream, 13)))
+            connect(vendor.url)
+            local inbox = wire.inbox("wire_claude_cut")
+
+            local response, err = generate_handler.handler(request({
+                stream = { reply_to = process.pid(), topic = "wire_claude_cut" },
+            }))
+            local chunks = inbox()
+
+            test.is_nil(response)
+            test.contains(err:message(), "before message_stop")
+            test.eq(err:details().stream_started, true)
+            test.eq(chunks[#chunks].type, "error")
+            test.contains(chunks[#chunks].error.message, "before message_stop")
+        end)
+
         local REFUSALS = {
             { status = 400, type = "invalid_request_error", message = "max_tokens: Field required", kind = errors.INVALID, retryable = false },
             { status = 401, type = "authentication_error", message = "invalid x-api-key", kind = errors.PERMISSION_DENIED, retryable = false },
