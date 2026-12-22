@@ -27,12 +27,15 @@ local function generative_ai(url: string, extra: {[string]: any}?)
 end
 
 -- A service account of its own for each case, so each one starts without a cached token.
-local function vertex(url: string)
+local function vertex(url: string, extra: {[string]: any}?)
     local email = uuid.v4() .. "@wire.iam.gserviceaccount.com"
-    connect({ client_id = "wippy.llm.google.vertex:client_binding", base_url = url .. "/v1", location = "us-central1",
+    local context: {[string]: any} = { client_id = "wippy.llm.google.vertex:client_binding", base_url = url .. "/v1",
+        location = "us-central1",
         google_credentials = base64.encode(json.encode({ type = "service_account", project_id = "wire-project",
             private_key_id = "wire-key-1", private_key = key.private, client_email = email,
-            token_uri = url .. "/token" })) })
+            token_uri = url .. "/token" })) }
+    for name, value in pairs(extra or {}) do context[name] = value end
+    connect(context)
     return email
 end
 
@@ -202,6 +205,22 @@ local function define_tests()
             test.eq(requests[2].path, "/v1/projects/wire-project/locations/us-central1/publishers/google/models/"
                 .. MODEL .. ":generateContent")
             test.eq(requests[2].headers.authorization, "Bearer wire-access-token")
+        end)
+
+        it("calls the configured project instead of the service account project", function()
+            local vendor = wire.serve(
+                wire.json_reply({ access_token = "wire-access-token", expires_in = 3599, token_type = "Bearer" }),
+                wire.json_reply(candidate({ { text = "Checking." } }, "STOP")))
+            vertex(vendor.url, { project = "configured-project" })
+
+            local response, err = generate_handler.handler(request())
+
+            test.is_nil(err)
+            test.eq(response.result.content, "Checking.")
+            local requests = vendor.requests()
+            test.eq(#requests, 2)
+            test.eq(requests[2].path, "/v1/projects/configured-project/locations/us-central1/publishers/google/models/"
+                .. MODEL .. ":generateContent")
         end)
 
         it("streams with the same token it cached", function()

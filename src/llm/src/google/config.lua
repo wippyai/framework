@@ -121,6 +121,10 @@ function config.get_gemini_api_key()
 end
 
 function config.get_project_id()
+    local project = get_value("project", "VERTEX_AI_PROJECT")
+    if project then
+        return project
+    end
     return get_credentials().project_id
 end
 

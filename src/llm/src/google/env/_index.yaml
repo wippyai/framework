@@ -28,6 +28,14 @@ entries:
       icon: tabler:world
     variable: VERTEX_AI_LOCATION
 
+  # wippy.llm.google.env:vertex_project
+  - name: vertex_project
+    kind: env.variable
+    meta:
+      comment: Project ID for Vertex AI
+      icon: tabler:cloud
+    variable: VERTEX_AI_PROJECT
+
   # wippy.llm.google.env:vertex_timeout
   - name: vertex_timeout
     kind: env.variable

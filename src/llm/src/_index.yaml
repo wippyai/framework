@@ -50,6 +50,8 @@ entries:
         path: ".storage"
       - entry: wippy.llm.google.env:vertex_location
         path: ".storage"
+      - entry: wippy.llm.google.env:vertex_project
+        path: ".storage"
       - entry: wippy.llm.google.env:vertex_timeout
         path: ".storage"
       - entry: wippy.llm.google.env:generative_ai_timeout
