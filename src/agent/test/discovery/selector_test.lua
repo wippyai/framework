@@ -578,9 +578,9 @@ local function define_tests()
             selector._llm = nil
         end)
 
-        it("should work with real LLM for coding tasks", function()
+        it("should select an agent for a coding task through the LLM library", function()
             print("\n" .. string.rep("-", 40))
-            print("INTEGRATION TEST: Real LLM coding agent selection")
+            print("INTEGRATION TEST: coding agent selection")
             print(string.rep("-", 40))
 
             script_selection("coding:python_developer")
@@ -604,9 +604,9 @@ local function define_tests()
             test.gt(#result.reason, 10)
         end)
 
-        it("should work with real LLM for data analysis tasks", function()
+        it("should select an agent for a data analysis task through the LLM library", function()
             print("\n" .. string.rep("-", 40))
-            print("INTEGRATION TEST: Real LLM data analysis selection")
+            print("INTEGRATION TEST: data analysis selection")
             print(string.rep("-", 40))
 
             script_selection("data:ml_engineer")
