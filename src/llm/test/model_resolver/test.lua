@@ -19,6 +19,55 @@ local function define_tests()
             local result = resolve_under({ "app.model_resolver:allow_all" }, "unconfigured")
             test.eq(result.kind, errors.NOT_FOUND)
             test.eq(result.message, "Model or class not found: unconfigured")
+            test.is_nil(result.resolver_kind)
+        end)
+
+        it("passes on the message and the kind of the resolver's typed error", function()
+            for name, answer in pairs({
+                ["resolver-unavailable"] = { errors.UNAVAILABLE, "The provider behind the class is unavailable" },
+                ["resolver-not-found"] = { errors.NOT_FOUND, "No model is set up for the class" },
+            }) do
+                for _, model in ipairs({ name, "class:" .. name }) do
+                    local result = resolve_under({ "app.model_resolver:allow_all" }, model)
+                    test.eq(result.kind, errors.NOT_FOUND)
+                    test.is_false(result.retryable)
+                    test.eq(result.message, answer[2])
+                    test.eq(result.error_type, "model_error")
+                    test.eq(result.model, model)
+                    test.eq(result.resolver_kind, answer[1])
+                end
+            end
+        end)
+
+        it("keeps its own message and names the kind for every other error of the resolver", function()
+            for name, kind in pairs({
+                ["resolver-internal"] = errors.INTERNAL,
+                ["resolver-permission-denied"] = errors.PERMISSION_DENIED,
+                ["resolver-timeout"] = errors.TIMEOUT,
+                ["resolver-invalid"] = errors.INVALID,
+                ["resolver-text"] = errors.INTERNAL,
+                ["resolver-raises"] = errors.INTERNAL,
+            }) do
+                for model, message in pairs({
+                    [name] = "Model or class not found: " .. name,
+                    ["class:" .. name] = "No models found for class: " .. name,
+                }) do
+                    local result = resolve_under({ "app.model_resolver:allow_all" }, model)
+                    test.eq(result.kind, errors.NOT_FOUND)
+                    test.is_false(result.retryable)
+                    test.eq(result.message, message)
+                    test.eq(result.error_type, "model_error")
+                    test.eq(result.model, model)
+                    test.eq(result.resolver_kind, kind, model)
+                end
+            end
+        end)
+
+        it("names the kind when the caller may not call the resolver", function()
+            local result = resolve_under({ "app.model_resolver:allow_all", "app.model_resolver:deny_call" }, "unconfigured")
+            test.eq(result.kind, errors.NOT_FOUND)
+            test.eq(result.message, "Model or class not found: unconfigured")
+            test.eq(result.resolver_kind, errors.PERMISSION_DENIED)
         end)
 
         it("returns a refused resolver binding open as its native error", function()
