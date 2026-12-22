@@ -22,6 +22,11 @@ entries:
     variable: WIPPY_TEST_REQUIRE_CASES
     storage: wippy.test:env_storage
 
+  - name: workers
+    kind: env.variable
+    variable: WIPPY_TEST_WORKERS
+    storage: wippy.test:env_storage
+
   # wippy.test:terminal
   - name: terminal
     kind: library.lua
