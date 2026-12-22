@@ -278,13 +278,15 @@ end
 -- Smart model resolution: name → class → error, plus "class:abc" syntax.
 -- An optional resolver contract takes precedence when bound; if it returns no
 -- card, resolution falls back to the built-in discovery below; when discovery
--- finds nothing, a typed not-found refusal from the resolver supplies the message.
+-- finds nothing, a NotFound or Unavailable error of the resolver supplies the
+-- message, and details.resolver_kind is the kind of any error it ended in.
 local function resolve_model_cards(model_identifier: string): ({ModelCard}?, error?, boolean?)
     local resolver, resolver_err = get_model_resolver()
     if resolver_err then
         return nil, resolver_err
     end
     local refusal: string? = nil
+    local resolver_kind: string? = nil
     if resolver then
         local card, resolve_err = resolver:resolve({ model = model_identifier })
         if card and not resolve_err then
@@ -294,10 +296,13 @@ local function resolve_model_cards(model_identifier: string): ({ModelCard}?, err
             end
             return { card :: ModelCard }
         end
-        -- A typed not-found refusal carries the resolver's own message; any other
-        -- outcome falls through to built-in discovery.
-        if resolve_err and type(resolve_err) ~= "string" and errors.is(resolve_err, errors.NOT_FOUND) then
-            refusal = resolve_err:message()
+        -- The text of every other kind is a diagnostic: a text answer and a raised
+        -- error cross the contract as Internal.
+        if resolve_err and type(resolve_err) ~= "string" then
+            resolver_kind = resolve_err:kind()
+            if resolver_kind == errors.NOT_FOUND or resolver_kind == errors.UNAVAILABLE then
+                refusal = resolve_err:message()
+            end
         end
     end
 
@@ -315,7 +320,8 @@ local function resolve_model_cards(model_identifier: string): ({ModelCard}?, err
         end
         return nil, errors.new({ kind = errors.NOT_FOUND, retryable = false,
             message = refusal or ("No models found for class: " .. class_name),
-            details = { error_type = output.ERROR_TYPE.MODEL_ERROR, model = model_identifier } })
+            details = { error_type = output.ERROR_TYPE.MODEL_ERROR, model = model_identifier,
+                resolver_kind = resolver_kind } })
     end
 
     -- Try as model name first
@@ -338,7 +344,8 @@ local function resolve_model_cards(model_identifier: string): ({ModelCard}?, err
 
     return nil, errors.new({ kind = errors.NOT_FOUND, retryable = false,
         message = refusal or ("Model or class not found: " .. model_identifier),
-        details = { error_type = output.ERROR_TYPE.MODEL_ERROR, model = model_identifier } })
+        details = { error_type = output.ERROR_TYPE.MODEL_ERROR, model = model_identifier,
+            resolver_kind = resolver_kind } })
 end
 
 function llm.resolve_model(model_identifier: string): (ModelCard?, error?)

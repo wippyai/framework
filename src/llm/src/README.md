@@ -805,6 +805,11 @@ classes, and pinned routes use `errors.NOT_FOUND`. Internal failures use
 implementations that return only a string produce `errors.UNKNOWN`, with that
 same message and no inferred retry policy.
 
+When a bound model resolver ends in an error and discovery finds no model either,
+the failure stays `errors.NOT_FOUND`, and `err:details().resolver_kind` is the kind
+of the resolver's error. An `errors.NOT_FOUND` or `errors.UNAVAILABLE` error of the
+resolver also supplies the message; every other kind keeps the standard message.
+
 ### Error Types
 
 ```lua
