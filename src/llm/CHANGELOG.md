@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.35](https://github.com/wippyai/framework/compare/llm-v0.5.34...llm-v0.5.35) (2026-12-22)
+
+
+### Bug Fixes
+
+* **llm:** fail Claude streams that close before message_stop ([59ed5bf](https://github.com/wippyai/framework/commit/59ed5bf41b8ae50ef923dc09ebd06e0c0971d34a))
+* **llm:** fail OpenAI Responses streams that close before a terminal event ([2b88f9c](https://github.com/wippyai/framework/commit/2b88f9c3cee63434c46a51a805c31081b14b9900))
+* **llm:** frame OpenAI-compatible streams with CRLF line endings ([cff221c](https://github.com/wippyai/framework/commit/cff221ce78de7fb7607126af8cc0fb95ee67f1aa))
+* **llm:** read response headers in any case the transport delivers them ([3231b2a](https://github.com/wippyai/framework/commit/3231b2a1c23a575f84e30fe9ae9e1e79f83c4b2e))
+* **llm:** read the whole error body of a refused stream ([141906e](https://github.com/wippyai/framework/commit/141906e31528702c8564e38b355c905d2d73c915))
+* **llm:** send the Bedrock model id as one URL path segment ([592927f](https://github.com/wippyai/framework/commit/592927fcc9d9917ccccb13e60dbccfccdd908ead))
+* **llm:** send the Google token exchange form encoded ([88652e9](https://github.com/wippyai/framework/commit/88652e9b7b60c4bd9566e7843de3f7c8d9403773))
+* **llm:** use the configured project on Vertex AI ([b743e2b](https://github.com/wippyai/framework/commit/b743e2ba1de62e376610129d2aab7656855bafc3))
+
 ## [0.5.34](https://github.com/wippyai/framework/compare/llm-v0.5.33...llm-v0.5.34) (2026-12-19)
 
 
