@@ -34,13 +34,10 @@ function oauth2.get_token()
     end
 
     local response, err = transport.dispatch(http, "POST", tostring(config.get_token_uri()), {
-        headers = {
-            ["Content-Type"] = "application/json"
-        },
-        body = json.encode({
+        form = {
             grant_type = GRANT_TYPE,
             assertion = signature
-        }),
+        },
         timeout = TIMEOUT
     }, config.get_deadline_at())
 
