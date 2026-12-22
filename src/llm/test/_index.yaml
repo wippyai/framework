@@ -1829,3 +1829,41 @@ entries:
       claude_client: wippy.llm.claude:client
       generate_handler: wippy.llm.claude:generate
     method: run_tests
+
+  - name: wire_openai_test
+    kind: function.lua
+    meta:
+      name: OpenAI wire
+      type: test
+      group: LLM / Wire
+      comment: The OpenAI Responses and embeddings handlers against local endpoints
+    source: file://wire/openai_test.lua
+    modules:
+      - json
+      - process
+    imports:
+      test: wippy.test:test
+      wire: app:wire
+      openai_client: wippy.llm.openai:client
+      generate_handler: wippy.llm.openai:generate
+      embed_handler: wippy.llm.openai:embed
+    method: run_tests
+
+  - name: wire_openai_compat_test
+    kind: function.lua
+    meta:
+      name: OpenAI-compatible wire
+      type: test
+      group: LLM / Wire
+      comment: The Chat Completions and embeddings handlers against local endpoints
+    source: file://wire/openai_compat_test.lua
+    modules:
+      - json
+      - process
+    imports:
+      test: wippy.test:test
+      wire: app:wire
+      compat_client: wippy.llm.openai_compat:client
+      generate_handler: wippy.llm.openai_compat:generate
+      embed_handler: wippy.llm.openai_compat:embed
+    method: run_tests
