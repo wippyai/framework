@@ -7,27 +7,14 @@ local ctx = require("ctx")
 local llm = require("llm")
 
 local function define_tests()
-    -- Toggle to enable/disable real API integration tests
+    local api_key = env.get("ANTHROPIC_API_KEY")
     local RUN_INTEGRATION_TESTS = env.get("ENABLE_INTEGRATION_TESTS") == "true"
+    local live = RUN_INTEGRATION_TESTS and api_key ~= nil and #api_key > 10
+    local skip_reason = live and "" or " (skipped: set ENABLE_INTEGRATION_TESTS=true and ANTHROPIC_API_KEY)"
+    local it = live and _G.it or _G.it_skip
 
-    describe("Claude Integration Tests", function()
-        local actual_api_key = nil
-
-        before_all(function()
-            -- Check if we have a real API key for integration tests
-            actual_api_key = env.get("ANTHROPIC_API_KEY")
-
-            if RUN_INTEGRATION_TESTS then
-                if actual_api_key and #actual_api_key > 10 then
-                    print("Integration tests will run with real Claude API key")
-                else
-                    print("Integration tests disabled - no valid Claude API key found")
-                    RUN_INTEGRATION_TESTS = false
-                end
-            else
-                print("Integration tests disabled - set ENABLE_INTEGRATION_TESTS=true to enable")
-            end
-        end)
+    describe("Claude Integration Tests" .. skip_reason, function()
+        local actual_api_key = api_key
 
         before_each(function()
             -- Set up context with API key for each test
@@ -71,11 +58,6 @@ local function define_tests()
 
         describe("Text Generation Integration", function()
             it("should generate text with claude-haiku (base model)", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "claude-haiku-4-5-20251001",
                     messages = {
@@ -104,11 +86,6 @@ local function define_tests()
             end)
 
             it("should generate text with claude-haiku for complex reasoning", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping haiku reasoning test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "claude-haiku-4-5-20251001",
                     messages = {
@@ -139,11 +116,6 @@ local function define_tests()
             end)
 
             it("should handle system messages in text generation", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping system message test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "claude-haiku-4-5-20251001",
                     messages = {
@@ -172,11 +144,6 @@ local function define_tests()
             end)
 
             it("should recover a truncated turn on a model that rejects assistant prefill", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 -- The truncation-recovery shape the agent loop produces: the
                 -- truncated assistant turn followed by developer feedback.
                 -- Models from Sonnet 4.6 on reject any request that ends on an
@@ -213,11 +180,6 @@ local function define_tests()
             end)
 
             it("should generate text with tool calling using haiku", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping tool calling test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "claude-haiku-4-5-20251001",
                     messages = {
@@ -260,11 +222,6 @@ local function define_tests()
             end)
 
             it("should handle multiple tool calls with haiku", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping multiple tool calls test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "claude-haiku-4-5-20251001",
                     messages = {
@@ -313,11 +270,6 @@ local function define_tests()
             end)
 
             it("should handle streaming generation with haiku", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping streaming test - not enabled")
-                    return
-                end
-
                 -- Mock the output module for streaming since we can't test real streaming easily
                 local mock_streamer = {
                     buffer_content = function(self, chunk) end,
@@ -363,11 +315,6 @@ local function define_tests()
             end)
 
             it("should handle complex reasoning with haiku", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping complex reasoning test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "claude-haiku-4-5-20251001",
                     messages = {
@@ -400,11 +347,6 @@ local function define_tests()
 
         describe("Streaming Integration Tests", function()
             it("should stream simple text generation with haiku", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping streaming test - not enabled")
-                    return
-                end
-
                 local streaming_events = {}
                 local mock_streamer = {
                     buffer_content = function(self, chunk)
@@ -464,11 +406,6 @@ local function define_tests()
             end)
 
             it("should stream tool calls with haiku", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping streaming tool call test - not enabled")
-                    return
-                end
-
                 local streaming_events = {}
                 local mock_streamer = {
                     buffer_content = function(self, chunk)
@@ -543,11 +480,6 @@ local function define_tests()
             end)
 
             it("should handle streaming complex reasoning with haiku", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping haiku streaming reasoning test - not enabled")
-                    return
-                end
-
                 local mock_streamer = {
                     buffer_content = function(self, chunk) end,
                     send_tool_call = function(self, name, args, id) end,
@@ -594,11 +526,6 @@ local function define_tests()
 
         describe("Structured Output Integration", function()
             it("should generate structured output with haiku", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping structured output test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "claude-haiku-4-5-20251001",
                     messages = {
@@ -643,11 +570,6 @@ local function define_tests()
             end)
 
             it("should generate complex nested structured output with haiku", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping complex structured output test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "claude-haiku-4-5-20251001",
                     messages = {
@@ -705,11 +627,6 @@ local function define_tests()
             end)
 
             it("should generate structured output with reasoning using haiku", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping haiku structured reasoning test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "claude-haiku-4-5-20251001",
                     messages = {
@@ -769,10 +686,6 @@ local function define_tests()
 
         describe("Adaptive route integration", function()
             it("generates with Sonnet 5 and reports the removed caller temperature", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping adaptive route integration - not enabled")
-                    return
-                end
                 local response, err = llm.generate("Reply with the word hello.", {
                     provider_id = "wippy.llm.claude:provider",
                     model = "claude-sonnet-5",
@@ -792,11 +705,6 @@ local function define_tests()
             local profile = { forced_tool_choice = false, thinking = "adaptive", structured_output = "native" }
 
             it("should call the finish tool when a forced choice is sent as auto under the fallback", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping route facts tool test - not enabled")
-                    return
-                end
-
                 -- The forced tool choice fallback rule lives in llm.lua
                 -- (apply_forced_tool_choice), not in the Claude handler, so this
                 -- goes through llm.generate rather than calling the handler directly.
@@ -830,11 +738,6 @@ local function define_tests()
             end)
 
             it("should return native structured output", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping route facts structured output test - not enabled")
-                    return
-                end
-
                 local response, err = structured_output_handler.handler({
                     model = "claude-opus-5-5",
                     accepts = profile,
@@ -870,11 +773,6 @@ local function define_tests()
 
         describe("Error Handling Integration", function()
             it("should handle model not found errors", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping model error test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "nonexistent-claude-model-123",
                     messages = {
@@ -894,11 +792,6 @@ local function define_tests()
             end)
 
             it("should handle authentication errors", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping authentication error test - not enabled")
-                    return
-                end
-
                 -- Temporarily override with invalid key
                 generate_handler._client._ctx = {
                     all = function()
@@ -931,11 +824,6 @@ local function define_tests()
             end)
 
             it("should handle invalid schema errors", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping invalid schema test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "claude-haiku-4-5-20251001",
                     messages = {
@@ -961,11 +849,6 @@ local function define_tests()
 
         describe("Performance and Edge Cases", function()
             it("should handle large context with haiku", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping large context test - not enabled")
-                    return
-                end
-
                 -- Create moderately large but valid content
                 local large_content = string.rep("This is test content for Claude. ", 500) -- ~17k characters
 
@@ -996,11 +879,6 @@ local function define_tests()
             end)
 
             it("should preserve metadata across all handler types", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping metadata test - not enabled")
-                    return
-                end
-
                 -- Test metadata in text generation
                 local gen_response, gen_err = generate_handler.handler({
                     model = "claude-haiku-4-5-20251001",
@@ -1034,11 +912,6 @@ local function define_tests()
             end)
 
             it("should handle model switching from haiku to haiku for complex tasks", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping model switching test - not enabled")
-                    return
-                end
-
                 -- Test simple task with haiku
                 local simple_response, simple_err = generate_handler.handler({
                     model = "claude-haiku-4-5-20251001",
@@ -1076,15 +949,6 @@ local function define_tests()
         end)
 
         describe("Status Handler Integration Tests", function()
-            local actual_api_key = nil
-
-            before_all(function()
-                actual_api_key = env.get("ANTHROPIC_API_KEY")
-                if not RUN_INTEGRATION_TESTS or not actual_api_key then
-                    print("Claude status integration tests disabled")
-                end
-            end)
-
             before_each(function()
                 if actual_api_key then
                     status_handler._client._ctx = {
@@ -1106,11 +970,6 @@ local function define_tests()
             end)
 
             it("should return healthy status with real Claude API", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping real Claude API status test")
-                    return
-                end
-
                 local response = status_handler.handler()
 
                 test.is_true(response.success, "Claude API status check failed")
@@ -1120,11 +979,6 @@ local function define_tests()
             end)
 
             it("should handle invalid API key", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping invalid Claude key test")
-                    return
-                end
-
                 status_handler._client._ctx = {
                     all = function()
                         return { api_key = "sk-ant-invalid12345" }
@@ -1139,11 +993,6 @@ local function define_tests()
             end)
 
             it("should work with custom base URL", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping custom base URL test")
-                    return
-                end
-
                 status_handler._client._ctx = {
                     all = function()
                         return {
@@ -1161,11 +1010,6 @@ local function define_tests()
             end)
 
             it("should resolve API key from environment", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping env resolution test")
-                    return
-                end
-
                 status_handler._client._ctx = {
                     all = function()
                         return { api_key_env = "ANTHROPIC_API_KEY" }
@@ -1191,11 +1035,6 @@ local function define_tests()
 
         describe("Claude 4 Text Editor Tool Integration", function()
             it("should create and edit a simple file", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping Claude 4 text editor test - not enabled")
-                    return
-                end
-
                 local contract_args = {
                     model = "claude-haiku-4-5-20251001",
                     messages = {

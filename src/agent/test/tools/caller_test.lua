@@ -1,4 +1,3 @@
-local env = require("env")
 local funcs = require("funcs")
 local attention_guard = require("attention_guard")
 
@@ -2462,10 +2461,6 @@ local function define_tests()
     end)
 
     describe("Real Tool Integration", function()
-        if not env.get("ENABLE_INTEGRATION_TESTS") then
-            return
-        end
-
         before_all(function()
             -- Use real modules for integration tests
             tool_caller = require("tool_caller")

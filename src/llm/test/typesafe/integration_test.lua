@@ -5,30 +5,15 @@ local test = require("test")
 local DRIVER_ID = "wippy.llm.typesafe:driver"
 
 local function define_tests()
-    -- Toggle to enable/disable real API integration tests
     -- A provider-specific opt-in exercises Jev without enabling unrelated
     -- integration suites that require other vendors' credentials.
     local RUN_INTEGRATION_TESTS = env.get("ENABLE_INTEGRATION_TESTS") == "true" or env.get("TYPESAFE_INTEGRATION_TESTS") == "true"
+    local actual_api_key = env.get("TYPESAFE_API_KEY")
+    local live = RUN_INTEGRATION_TESTS and actual_api_key ~= nil and #actual_api_key > 10
+    local skip_reason = live and "" or " (skipped: set TYPESAFE_INTEGRATION_TESTS=true and TYPESAFE_API_KEY)"
+    local it = live and _G.it or _G.it_skip
 
-    describe("TypeSafe Integration Tests", function()
-        local actual_api_key = nil
-
-        before_all(function()
-            actual_api_key = env.get("TYPESAFE_API_KEY")
-
-            if not RUN_INTEGRATION_TESTS then
-                print("Integration tests disabled - set TYPESAFE_INTEGRATION_TESTS=true to enable")
-                return
-            end
-
-            if actual_api_key and #actual_api_key > 10 then
-                print("Integration tests will run with real API key")
-            else
-                print("Integration tests disabled - TYPESAFE_API_KEY is not set")
-                RUN_INTEGRATION_TESTS = false
-            end
-        end)
-
+    describe("TypeSafe Integration Tests" .. skip_reason, function()
         local function open_driver(contract_id: string): any
             local driver_contract, contract_err = contract.get(contract_id)
             test.is_nil(contract_err)
@@ -53,11 +38,6 @@ local function define_tests()
 
         describe("Evaluation Contract Integration", function()
             it("should read every declared slot of a support ticket", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 local driver = open_driver("wippy.llm:evaluator")
 
                 local response, err = driver:evaluate({
@@ -130,11 +110,6 @@ local function define_tests()
 
         describe("Provider Contract Integration", function()
             it("should report the TypeSafe API healthy", function()
-                if not RUN_INTEGRATION_TESTS then
-                    print("Skipping integration test - not enabled")
-                    return
-                end
-
                 local driver = open_driver("wippy.llm:provider")
 
                 local response, err = driver:status()

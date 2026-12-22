@@ -23,6 +23,72 @@ entries:
     meta:
       type: envstorage
 
+  # State the scripted provider reads its scenario from
+  - name: test_store
+    kind: store.memory
+    max_size: 100
+    cleanup_interval: "1m"
+
+  - name: scripted_generate
+    kind: function.lua
+    source: file://scripted_model.lua
+    method: generate
+    modules:
+      - store
+
+  - name: scripted_structured_output
+    kind: function.lua
+    source: file://scripted_model.lua
+    method: structured_output
+    modules:
+      - store
+
+  - name: scripted_driver
+    kind: contract.binding
+    contracts:
+      - contract: wippy.llm:generator
+        methods:
+          generate: app:scripted_generate
+      - contract: wippy.llm:structured_output
+        methods:
+          structured_output: app:scripted_structured_output
+      - contract: wippy.llm:provider
+        methods:
+          status: app:scripted_generate
+
+  - name: scripted_provider
+    kind: registry.entry
+    meta:
+      type: llm.provider
+      name: scripted
+      title: Scripted Test Provider
+    driver:
+      id: app:scripted_driver
+      options: {}
+
+  - name: test_model
+    kind: registry.entry
+    meta:
+      type: llm.model
+      name: scripted-test-model
+      class: [test-model]
+      priority: 100
+      capabilities: [generate, tool_use]
+    providers:
+      - id: app:scripted_provider
+        provider_model: scripted
+
+  # The model the agent selector names
+  - name: selector_model
+    kind: registry.entry
+    meta:
+      type: llm.model
+      name: gpt-4.1
+      capabilities: [generate, structured_output]
+    providers:
+      - id: app:scripted_provider
+        provider_model: scripted
+
   # app:agent_integration_test
   - name: agent_integration_test
     kind: function.lua
@@ -43,7 +109,7 @@ entries:
     modules:
       - time
       - json
-      - env
+      - store
     imports:
       prompt: wippy.llm:prompt
       agent: wippy.agent:agent
@@ -273,7 +339,7 @@ entries:
         - tests
     source: file://discovery/selector_test.lua
     modules:
-      - env
+      - store
     imports:
       selector: wippy.agent.discovery:selector
       test: wippy.test:test
@@ -339,7 +405,6 @@ entries:
         - tests
     source: file://tools/caller_test.lua
     modules:
-      - env
       - time
       - funcs
     imports:
