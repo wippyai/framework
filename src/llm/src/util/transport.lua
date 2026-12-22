@@ -41,6 +41,7 @@ type HealthFailure = {
 local MAX_ATTEMPTS = 10
 local DEFAULT_BACKOFF_MS = 500
 local MAX_BACKOFF_MS = 60000
+local MAX_ERROR_BODY = 65536
 
 local transport = {}
 
@@ -260,6 +261,20 @@ local VERBS = {
     PATCH = "patch",
     DELETE = "delete"
 }
+
+-- The error body of a refused stream arrives over any number of reads. A read
+-- failure ends it with what has arrived; the status already states the failure.
+function transport.read_error_body(stream: any): string
+    local parts: {string} = {}
+    local size = 0
+    while size < MAX_ERROR_BODY do
+        local chunk, err = stream:read(MAX_ERROR_BODY - size)
+        if err or not chunk then break end
+        parts[#parts + 1] = chunk
+        size = size + #chunk
+    end
+    return table.concat(parts)
+end
 
 function transport.dispatch(http: any, method: string, url: string, options: {[string]: any}, deadline_at: number?): (HttpResponse?, string | RequestError?)
     local verb = VERBS[method]
