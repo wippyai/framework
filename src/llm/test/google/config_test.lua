@@ -425,6 +425,52 @@ local function define_tests()
                 tests.eq(location, "asia-northeast1")
             end)
 
+            it("should prefer configured project from context over credentials project_id", function()
+                local encoded = base64.encode(json.encode({ project_id = "credentials-project" }))
+                config._ctx = {
+                    get = function(key)
+                        if key == "project" then return "configured-project" end
+                        if key == "google_credentials" then return encoded end
+                        return nil
+                    end
+                }
+                config._env = { get = function() return nil end }
+
+                tests.eq(config.get_project_id(), "configured-project")
+            end)
+
+            it("should resolve project from project_env and VERTEX_AI_PROJECT before credentials", function()
+                local encoded = base64.encode(json.encode({ project_id = "credentials-project" }))
+                config._ctx = {
+                    get = function(key)
+                        if key == "project_env" then return "custom:vertex_project" end
+                        if key == "google_credentials" then return encoded end
+                        return nil
+                    end
+                }
+                config._env = {
+                    get = function(key)
+                        if key == "custom:vertex_project" then return "env-ref-project" end
+                        return nil
+                    end
+                }
+                tests.eq(config.get_project_id(), "env-ref-project")
+
+                config._ctx = {
+                    get = function(key)
+                        if key == "google_credentials" then return encoded end
+                        return nil
+                    end
+                }
+                config._env = {
+                    get = function(key)
+                        if key == "VERTEX_AI_PROJECT" then return "env-default-project" end
+                        return nil
+                    end
+                }
+                tests.eq(config.get_project_id(), "env-default-project")
+            end)
+
             it("should return timeout as number", function()
                 config._ctx = {
                     get = function(key)
