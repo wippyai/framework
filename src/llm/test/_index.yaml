@@ -1867,3 +1867,28 @@ entries:
       generate_handler: wippy.llm.openai_compat:generate
       embed_handler: wippy.llm.openai_compat:embed
     method: run_tests
+
+  - name: wire_throwaway_key
+    kind: library.lua
+    source: file://wire/throwaway_key.lua
+
+  - name: wire_google_test
+    kind: function.lua
+    meta:
+      name: Google Generative AI and Vertex wire
+      type: test
+      group: LLM / Wire
+      comment: The Google generate handler through both client bindings against local endpoints
+    source: file://wire/google_test.lua
+    modules:
+      - base64
+      - crypto
+      - json
+      - process
+      - uuid
+    imports:
+      test: wippy.test:test
+      wire: app:wire
+      key: app:wire_throwaway_key
+      generate_handler: wippy.llm.google:generate
+    method: run_tests
