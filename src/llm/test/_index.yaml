@@ -1719,3 +1719,94 @@ entries:
     imports:
       test: wippy.test:test
       llm: wippy.llm:llm
+
+  # Wire harness: local endpoints that answer in vendor response shapes
+  - name: wire_gateway
+    kind: http.service
+    meta:
+      comment: Local server standing in for LLM provider hosts
+    addr: 127.0.0.1:19180
+    lifecycle:
+      auto_start: true
+
+  - name: wire_router
+    kind: http.router
+    meta:
+      server: wire_gateway
+    prefix: /wire
+
+  - name: wire_store
+    kind: store.memory
+    max_size: 1000
+    cleanup_interval: "1m"
+
+  - name: wire_server
+    kind: function.lua
+    source: file://wire/server.lua
+    method: handler
+    modules:
+      - http
+      - store
+      - time
+    security:
+      actor:
+        id: app:wire_server
+      policies:
+        - app:wire_store_access
+
+  - name: wire_store_access
+    kind: security.policy
+    meta:
+      comment: The wire server reads and records its scenarios
+    policy:
+      resources:
+        - app:wire_store
+      actions: "*"
+      effect: allow
+
+  - name: wire_post
+    kind: http.endpoint
+    meta:
+      router: app:wire_router
+    method: POST
+    path: /{scenario}/{path...}
+    func: app:wire_server
+
+  - name: wire_get
+    kind: http.endpoint
+    meta:
+      router: app:wire_router
+    method: GET
+    path: /{scenario}/{path...}
+    func: app:wire_server
+
+  - name: wire
+    kind: library.lua
+    source: file://wire/wire.lua
+    modules:
+      - http_client
+      - json
+      - store
+      - time
+      - uuid
+
+  - name: wire_common_test
+    kind: function.lua
+    meta:
+      name: LLM provider wire behaviour
+      type: test
+      group: LLM / Wire
+      comment: Request, stream, error and timeout behaviour of the provider clients against local endpoints
+    source: file://wire/common_test.lua
+    modules:
+      - json
+      - process
+    imports:
+      test: wippy.test:test
+      wire: app:wire
+      claude_client: wippy.llm.claude:client
+      openai_client: wippy.llm.openai:client
+      compat_client: wippy.llm.openai_compat:client
+      google_config: wippy.llm.google:config
+      generative_ai_client: wippy.llm.google.generative_ai:client
+    method: run_tests
