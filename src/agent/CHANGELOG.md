@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.25](https://github.com/wippyai/framework/compare/agent-v0.5.24...agent-v0.5.25) (2026-12-22)
+
+
+### Features
+
+* **agent:** an approval declaration carries a title and a note per action and a function for names ([b9134a1](https://github.com/wippyai/framework/commit/b9134a18d5fd67bbdee17ed236110c15ee92f4ad))
+
 ## [0.5.24](https://github.com/wippyai/framework/compare/agent-v0.5.23...agent-v0.5.24) (2026-12-21)
 
 
