@@ -854,6 +854,38 @@ local function define_tests()
                 test.eq(se.type, "server_error")
                 test.eq(se.code, "err_500")
             end)
+
+            it("should fail when stream closes before a terminal event", function()
+                local mock_stream = build_mock_stream({
+                    'data: {"type":"response.created","response":{"id":"r5","status":"in_progress"}}\n\n',
+                    'data: {"type":"response.output_text.delta","delta":"Partial"}\n\n'
+                })
+
+                local seen_error = nil
+                local done_called = false
+                local content, err = openai_client.process_stream({ stream = mock_stream, metadata = {} }, {
+                    on_error = function(e) seen_error = e end,
+                    on_done = function() done_called = true end
+                })
+
+                test.is_nil(content)
+                test.contains(tostring(err), "before a terminal event")
+                test.is_false(done_called)
+                local se = assert(seen_error) :: any
+                test.contains(tostring(se.message), "before a terminal event")
+            end)
+
+            it("should fail when stream ends with only [DONE] and no terminal event", function()
+                local mock_stream = build_mock_stream({
+                    'data: {"type":"response.output_text.delta","delta":"Partial"}\n\n',
+                    'data: [DONE]\n\n'
+                })
+
+                local content, err = openai_client.process_stream({ stream = mock_stream, metadata = {} }, {})
+
+                test.is_nil(content)
+                test.contains(tostring(err), "before a terminal event")
+            end)
         end)
 
         describe("Response Metadata Extraction", function()
