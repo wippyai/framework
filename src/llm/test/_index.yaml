@@ -1938,3 +1938,22 @@ entries:
       test: wippy.test:test
       wire: app:wire
     method: run_tests
+
+  - name: wire_end_to_end_test
+    kind: function.lua
+    meta:
+      name: llm end to end wire
+      type: test
+      group: LLM / Wire
+      comment: llm.generate, embed and evaluate through each provider binding to a local endpoint
+    source: file://wire/end_to_end_test.lua
+    modules:
+      - base64
+      - json
+      - uuid
+    imports:
+      test: wippy.test:test
+      wire: app:wire
+      key: app:wire_throwaway_key
+      llm: wippy.llm:llm
+    method: run_tests
