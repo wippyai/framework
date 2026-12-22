@@ -47,23 +47,6 @@ local function resolve_config(): TypeSafeConfig
     return config
 end
 
--- HTTP field names are case-insensitive and reach Lua in whatever case the transport kept
-local function header_value(headers: any, name: string): any
-    local direct = headers[name]
-    if direct ~= nil then
-        return direct
-    end
-
-    local wanted = name:lower()
-    for key, value in pairs(headers) do
-        if tostring(key):lower() == wanted then
-            return value
-        end
-    end
-
-    return nil
-end
-
 local function extract_response_metadata(http_response): ResponseMetadata
     if not http_response or not http_response.headers then
         return {}
@@ -71,12 +54,12 @@ local function extract_response_metadata(http_response): ResponseMetadata
 
     local metadata: ResponseMetadata = {}
 
-    local request_id = header_value(http_response.headers, "x-typesafe-request-id")
+    local request_id = http_response.headers["x-typesafe-request-id"]
     if request_id then
         metadata.request_id = tostring(request_id)
     end
 
-    local retry_after = header_value(http_response.headers, "retry-after")
+    local retry_after = http_response.headers["retry-after"]
     if retry_after then
         metadata.retry_after = tonumber(retry_after) or retry_after
     end

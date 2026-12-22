@@ -61,10 +61,10 @@ local function extract_response_metadata(http_response)
     end
 
     local metadata = {
-        request_id = http_response.headers["X-Request-Id"],
-        organization = http_response.headers["Openai-Organization"],
-        processing_ms = tonumber(http_response.headers["Openai-Processing-Ms"]),
-        version = http_response.headers["Openai-Version"]
+        request_id = http_response.headers["x-request-id"],
+        organization = http_response.headers["openai-organization"],
+        processing_ms = tonumber(http_response.headers["openai-processing-ms"]),
+        version = http_response.headers["openai-version"]
     }
 
     local rate_limits = {}
