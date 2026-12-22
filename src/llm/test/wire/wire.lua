@@ -87,4 +87,20 @@ function wire.stream_reply(pieces: {string}, extra: {[string]: any}?)
     return reply
 end
 
+-- Collects what a handler streams to this process under `topic`.
+function wire.inbox(topic: string)
+    local messages = process.listen(topic)
+    return function()
+        local chunks = {}
+        while true do
+            local quiet = time.after("100ms")
+            local result = channel.select({ messages:case_receive(), quiet:case_receive() })
+            if result.channel == quiet then break end
+            chunks[#chunks + 1] = result.value
+        end
+        process.unlisten(messages)
+        return chunks
+    end
+end
+
 return wire

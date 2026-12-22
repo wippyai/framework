@@ -1786,6 +1786,7 @@ entries:
     modules:
       - http_client
       - json
+      - process
       - store
       - time
       - uuid
@@ -1809,4 +1810,22 @@ entries:
       compat_client: wippy.llm.openai_compat:client
       google_config: wippy.llm.google:config
       generative_ai_client: wippy.llm.google.generative_ai:client
+    method: run_tests
+
+  - name: wire_claude_test
+    kind: function.lua
+    meta:
+      name: Claude wire
+      type: test
+      group: LLM / Wire
+      comment: The Claude generate handler against local endpoints in the Messages API shapes
+    source: file://wire/claude_test.lua
+    modules:
+      - json
+      - process
+    imports:
+      test: wippy.test:test
+      wire: app:wire
+      claude_client: wippy.llm.claude:client
+      generate_handler: wippy.llm.claude:generate
     method: run_tests
