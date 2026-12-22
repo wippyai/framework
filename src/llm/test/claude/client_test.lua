@@ -1700,6 +1700,73 @@ local function define_tests()
                 test.eq(full_content, "OK")
                 test.eq(#content_chunks, 1)
             end)
+
+            it("should fail when stream closes before message_stop", function()
+                local stream_chunks = {
+                    'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":0}}}\n\n',
+                    'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n',
+                    'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Partial"}}\n\n'
+                }
+
+                local mock_stream = {
+                    chunks = stream_chunks,
+                    current = 0
+                }
+
+                setmetatable(mock_stream, {
+                    __index = {
+                        read = function(self)
+                            self.current = self.current + 1
+                            return self.chunks[self.current]
+                        end
+                    }
+                })
+
+                local errors_seen = {}
+                local done_called = false
+
+                local full_content, err = claude_client.process_stream({ stream = mock_stream, metadata = {} }, {
+                    on_error = function(error_info)
+                        table.insert(errors_seen, error_info)
+                    end,
+                    on_done = function()
+                        done_called = true
+                    end
+                })
+
+                test.is_nil(full_content)
+                test.contains(tostring(err), "before message_stop")
+                test.is_false(done_called)
+                test.eq(#errors_seen, 1)
+                local err_info = assert(errors_seen[1])
+                test.contains(tostring(err_info.message), "before message_stop")
+            end)
+
+            it("should accept message_stop delivered without a trailing blank line", function()
+                local stream_chunks = {
+                    'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Done"}}\n\n',
+                    'event: message_stop\ndata: {"type":"message_stop"}'
+                }
+
+                local mock_stream = {
+                    chunks = stream_chunks,
+                    current = 0
+                }
+
+                setmetatable(mock_stream, {
+                    __index = {
+                        read = function(self)
+                            self.current = self.current + 1
+                            return self.chunks[self.current]
+                        end
+                    }
+                })
+
+                local full_content, err = claude_client.process_stream({ stream = mock_stream, metadata = {} }, {})
+
+                test.is_nil(err)
+                test.eq(full_content, "Done")
+            end)
         end)
 
         describe("Configuration Edge Cases", function()

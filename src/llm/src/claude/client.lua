@@ -302,9 +302,10 @@ function claude_client.process_stream(stream_response, callbacks)
     local content_blocks = {}
     local layout = {}
     local leftover = ""
+    local eof = false
     local metadata = stream_response.metadata or {}
 
-    while true do
+    while not eof do
         local chunk, err = stream_response.stream:read()
 
         if err then
@@ -314,7 +315,12 @@ function claude_client.process_stream(stream_response, callbacks)
         end
 
         if not chunk then
-            break
+            if leftover == "" then
+                break
+            end
+            chunk = leftover .. "\n\n"
+            leftover = ""
+            eof = true
         end
 
         if chunk == "" then
@@ -325,6 +331,8 @@ function claude_client.process_stream(stream_response, callbacks)
             chunk = leftover .. chunk
             leftover = ""
         end
+
+        chunk = transport.lf_lines(chunk)
 
         local last_boundary = 0
         local pos = 1
@@ -463,9 +471,9 @@ function claude_client.process_stream(stream_response, callbacks)
         ::continue::
     end
 
-    local result = stream_result(full_content, tool_calls, thinking_blocks, layout, finish_reason, usage, metadata)
-    on_done(result)
-    return full_content, nil, result
+    local message = "Claude stream ended before message_stop"
+    on_error({ message = message, status_code = 500 })
+    return nil, message
 end
 
 return claude_client
