@@ -340,6 +340,9 @@ local function handle_client_join(state: UserState, payload_data: any)
             return
         end
         if not state.connected_clients[client_pid] then
+            -- Monitor the client connection so a hard node crash (SIGKILL) on a
+            -- peer edge node reaps the dead client_pid instead of leaking client_count.
+            pcall(process.monitor, client_pid)
             state.connected_clients[client_pid] = true
             state.client_count = state.client_count + 1
 
@@ -377,6 +380,7 @@ end
 local function handle_client_leave(state: UserState, payload_data: any)
     local client_pid = payload_data.client_pid :: string?
     if client_pid and state.connected_clients[client_pid] then
+        pcall(process.unmonitor, client_pid)
         state.connected_clients[client_pid] = nil
         state.client_count = state.client_count - 1
 
@@ -457,11 +461,20 @@ local function handle_client_message(state: UserState, payload: any, from_pid: s
 end
 
 local function handle_process_event(state: UserState, event: any)
-    if event.kind ~= process.event.EXIT and event.kind ~= process.event.LINK_DOWN then
+    if event.kind ~= process.event.EXIT
+        and event.kind ~= process.event.LINK_DOWN
+        and event.kind ~= process.event.MONITOR_DOWN then
         return
     end
 
     local from_pid = event.from
+    if from_pid and state.connected_clients[from_pid] then
+        handle_client_leave(state, { client_pid = from_pid })
+        return
+    end
+    if event.kind == process.event.MONITOR_DOWN then
+        return
+    end
     local plugin_prefix: string? = nil
     local plugin_state: PluginState? = nil
 
@@ -563,7 +576,7 @@ local function run(args: any): any
 
     local registry_name = consts.USER_HUB_REGISTRY_PREFIX .. state.user_id
     if not resumed and (not central_hub_pid or central_hub_pid ~= registered_pid(consts.CENTRAL_HUB_REGISTRY_NAME)) then
-        local registered, register_err = process.registry.register(registry_name)
+        local registered, register_err = process.registry.register(registry_name, nil, process.registry.EVENTUAL)
         if not registered then
             error("Failed to register user hub " .. registry_name .. ": " .. (register_err or "unknown error"))
         end
@@ -573,6 +586,9 @@ local function run(args: any): any
 
     if resumed then
         restore_pg(state, upgrade_groups)
+        for client_pid in pairs(state.connected_clients) do
+            pcall(process.monitor, client_pid)
+        end
         if central_hub_pid and central_hub_pid == registered_pid(consts.CENTRAL_HUB_REGISTRY_NAME) and not is_current_hub(state) then
             -- A prior user implementation may have ignored RETIRE while connected.
             retire_hub(state, false)

@@ -32,6 +32,8 @@ entries:
       actions:
         - process.registry.register
         - process.registry.unregister
+        - process.registry.register.eventual
+        - process.registry.unregister.eventual
       effect: allow
 
   # wippy.relay.security:user_hub_messaging

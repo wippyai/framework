@@ -237,14 +237,15 @@ local function get_or_create_user_hub(state: CentralState, user_id: string, meta
 
     -- Stage the new frame before moving the canonical name. Until handover
     -- succeeds, the old frame and cached admission remain authoritative.
+    local user_scope_reg = process.registry.EVENTUAL
     local unregistered, registered = false, false
     local admitted, admission_err = pcall(function()
         if hub then
-            local _, unregister_err = process.registry.unregister(registry_name)
+            local _, unregister_err = process.registry.unregister(registry_name, user_scope_reg)
             if unregister_err then error(unregister_err) end
             unregistered = true
         end
-        local register_ok, register_err = process.registry.register(registry_name, hub_pid)
+        local register_ok, register_err = process.registry.register(registry_name, hub_pid, user_scope_reg)
         if not register_ok then error(register_err) end
         registered = true
         if hub then
@@ -254,13 +255,13 @@ local function get_or_create_user_hub(state: CentralState, user_id: string, meta
     end)
     if not admitted then
         if registered then
-            local _, cleanup_err = process.registry.unregister(registry_name)
+            local _, cleanup_err = process.registry.unregister(registry_name, user_scope_reg)
             if cleanup_err then
                 logger:error("failed to remove unadmitted hub registration", {user_id = user_id, error = cleanup_err})
             end
         end
         if hub and unregistered then
-            local restored, restore_err = process.registry.register(registry_name, hub.hub_pid)
+            local restored, restore_err = process.registry.register(registry_name, hub.hub_pid, user_scope_reg)
             if not restored then
                 logger:error("failed to restore user hub registration", {user_id = user_id, error = restore_err})
             end
@@ -398,6 +399,77 @@ local function check_inactive_hubs(state: CentralState)
     end
 end
 
+local function is_already_exists(err: any): boolean
+    if err == nil then return false end
+    local ok, matched = pcall(function() return errors.is(err, errors.ALREADY_EXISTS) end)
+    if ok and matched then return true end
+    return string.lower(tostring(err)):find("already", 1, true) ~= nil
+end
+
+local function is_not_found(err: any): boolean
+    if err == nil then return false end
+    local ok, matched = pcall(function() return errors.is(err, errors.NOT_FOUND) end)
+    if ok and matched then return true end
+    return string.lower(tostring(err)):find("not found", 1, true) ~= nil
+end
+
+-- Claim the cluster-wide central hub singleton. Standby nodes monitor the
+-- active owner and promote automatically if the active node exits or crashes.
+local function claim_central_singleton(events: any): (boolean, string?)
+    local self_pid = tostring(process.pid())
+    local monitor_miss: any = nil
+    while true do
+        local registered, register_err = process.registry.register(
+            consts.CENTRAL_HUB_REGISTRY_NAME, nil, process.registry.CONSISTENT)
+        if registered and not register_err then
+            return true, nil
+        end
+        if not is_already_exists(register_err) then
+            error("failed to register relay central hub: " .. tostring(register_err))
+        end
+        local owner, lookup_err = process.registry.lookup(
+            consts.CENTRAL_HUB_REGISTRY_NAME, process.registry.CONSISTENT)
+        if lookup_err and not is_not_found(lookup_err) then
+            error("failed to inspect relay central hub owner: " .. tostring(lookup_err))
+        end
+        if owner then
+            local owner_pid = tostring(owner)
+            if owner_pid == self_pid then return true, nil end
+            local monitored, monitor_err = process.monitor(owner_pid)
+            if monitor_err or not monitored then
+                if monitor_miss or (monitor_err and not is_not_found(monitor_err)) then
+                    error("failed to monitor relay central hub owner: " .. tostring(monitor_err or "no acknowledgement"))
+                end
+                monitor_miss = monitor_err or true
+            else
+                logger:info("relay central hub standing by behind active owner", { owner_pid = owner_pid })
+                while true do
+                    local result = channel.select({ events:case_receive() })
+                    if not result.ok then return false, "cancel" end
+                    local event: any = result.value
+                    if type(event) == "table" then
+                        if event.kind == process.event.CANCEL then
+                            return false, "cancel"
+                        elseif event.kind == process.event.OUTDATED then
+                            return false, "outdated"
+                        elseif tostring(event.from) == owner_pid and (
+                            event.kind == process.event.EXIT or
+                            event.kind == process.event.LINK_DOWN or
+                            event.kind == process.event.MONITOR_DOWN
+                        ) then
+                            logger:info("active relay central hub exited; promoting standby", { previous_owner = owner_pid })
+                            break
+                        end
+                    end
+                end
+                monitor_miss = nil
+            end
+        elseif monitor_miss then
+            error("failed to claim relay central hub after owner exit: " .. tostring(monitor_miss))
+        end
+    end
+end
+
 local function run(upgrade_state: any?): any
     local config = consts.get_config()
 
@@ -439,17 +511,20 @@ local function run(upgrade_state: any?): any
         total_hubs = total_hubs,
     }
 
+    process.set_options({ trap_links = true, upgradable = true })
+    local events = process.events()
     if not resumed then
-        local registered, register_err = process.registry.register(consts.CENTRAL_HUB_REGISTRY_NAME)
-        if not registered then
-            error("failed to register relay central hub: " .. tostring(register_err))
+        local claimed, stop_reason = claim_central_singleton(events)
+        if not claimed then
+            if stop_reason == "outdated" then
+                process.upgrade("", nil)
+            end
+            return { status = "shutdown", hubs = 0 }
         end
     end
-    process.set_options({ trap_links = true, upgradable = true })
 
     local gc_ticker = time.ticker(config.gc_check_interval)
     local inbox = process.inbox()
-    local events = process.events()
 
     while true do
         local result = channel.select({
@@ -509,6 +584,7 @@ local function run(upgrade_state: any?): any
     for user_id, hub_info in pairs(state.user_hubs) do
         process.cancel(hub_info.hub_pid, consts.CANCEL_TIMEOUT)
     end
+    process.registry.unregister(consts.CENTRAL_HUB_REGISTRY_NAME, process.registry.CONSISTENT)
 
     return { status = "shutdown", hubs = state.total_hubs }
 end
