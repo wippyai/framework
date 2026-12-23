@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.22](https://github.com/wippyai/framework/compare/relay-v0.3.21...relay-v0.3.22) (2026-12-23)
+
+
+### Bug Fixes
+
+* **relay:** cluster-safe CONSISTENT central singleton, EVENTUAL user hubs, and client crash monitoring ([#390](https://github.com/wippyai/framework/issues/390)) ([5d63ea7](https://github.com/wippyai/framework/commit/5d63ea772745c839c4d0ef96c14393b13a91a2c1))
+
 ## [0.3.21](https://github.com/wippyai/framework/compare/relay-v0.3.20...relay-v0.3.21) (2026-12-19)
 
 
