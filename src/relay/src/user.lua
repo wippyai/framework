@@ -563,7 +563,7 @@ local function run(args: any): any
 
     local registry_name = consts.USER_HUB_REGISTRY_PREFIX .. state.user_id
     if not resumed and (not central_hub_pid or central_hub_pid ~= registered_pid(consts.CENTRAL_HUB_REGISTRY_NAME)) then
-        local registered, register_err = process.registry.register(registry_name)
+        local registered, register_err = process.registry.register(registry_name, nil, process.registry.EVENTUAL)
         if not registered then
             error("Failed to register user hub " .. registry_name .. ": " .. (register_err or "unknown error"))
         end
