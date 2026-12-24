@@ -590,6 +590,132 @@ local function define_tests()
             test.eq(hub.created_at:format_rfc3339(), now:format_rfc3339())
         end)
     end)
+
+    test.describe("relay central standby singleton backoff", function()
+        test.it("backs off exponentially and suppresses duplicate logs on repeated MONITOR_DOWN for same owner", function()
+            local owner_pid = "{node-2@app:processes|0x00012}"
+            local register_calls = 0
+            local backoff_delays = {}
+            local info_logs = {}
+            local events_ch = {
+                case_receive = function(self) return { ch = self } end,
+            }
+            local pending_timer = nil
+            local fake_deps = {
+                process = {
+                    pid = function() return "{node-1@app:processes|0x0001d}" end,
+                    event = {
+                        CANCEL = "CANCEL",
+                        OUTDATED = "OUTDATED",
+                        EXIT = "EXIT",
+                        LINK_DOWN = "LINK_DOWN",
+                        MONITOR_DOWN = "MONITOR_DOWN",
+                    },
+                    registry = {
+                        CONSISTENT = "consistent",
+                        register = function()
+                            register_calls = register_calls + 1
+                            if register_calls >= 6 then
+                                return true, nil
+                            end
+                            return false, errors.new({ kind = errors.ALREADY_EXISTS, message = "already registered" })
+                        end,
+                        lookup = function()
+                            return owner_pid, nil
+                        end,
+                    },
+                    monitor = function()
+                        return true, nil
+                    end,
+                },
+                time = {
+                    after = function(delay)
+                        backoff_delays[#backoff_delays + 1] = delay
+                        pending_timer = {
+                            case_receive = function(self) return { ch = self } end,
+                        }
+                        return pending_timer
+                    end,
+                },
+                channel = {
+                    select = function(cases)
+                        if #cases == 2 and pending_timer then
+                            local t = pending_timer
+                            pending_timer = nil
+                            return { ok = true, channel = t, value = true }
+                        end
+                        return {
+                            ok = true,
+                            channel = events_ch,
+                            value = { kind = "MONITOR_DOWN", from = owner_pid },
+                        }
+                    end,
+                },
+                logger = {
+                    info = function(_, msg)
+                        info_logs[#info_logs + 1] = msg
+                    end,
+                },
+            }
+
+            local claimed, reason = central._claim_central_singleton(events_ch, fake_deps)
+            test.is_true(claimed)
+            test.is_nil(reason)
+            test.eq(#backoff_delays, 4)
+            test.eq(backoff_delays[1], "250ms")
+            test.eq(backoff_delays[2], "500ms")
+            test.eq(backoff_delays[3], "1000ms")
+            test.eq(backoff_delays[4], "2000ms")
+            test.eq(#info_logs, 2, "standing-by and promoting logs should only fire once per owner")
+        end)
+
+        test.it("wakes immediately on CANCEL during standby backoff", function()
+            local owner_pid = "{node-2@app:processes|0x00012}"
+            local events_ch = {
+                case_receive = function(self) return { ch = self } end,
+            }
+            local fake_deps = {
+                process = {
+                    pid = function() return "{node-1@app:processes|0x0001d}" end,
+                    event = {
+                        CANCEL = "CANCEL",
+                        OUTDATED = "OUTDATED",
+                        EXIT = "EXIT",
+                        LINK_DOWN = "LINK_DOWN",
+                        MONITOR_DOWN = "MONITOR_DOWN",
+                    },
+                    registry = {
+                        CONSISTENT = "consistent",
+                        register = function()
+                            return false, errors.new({ kind = errors.ALREADY_EXISTS, message = "already registered" })
+                        end,
+                        lookup = function()
+                            return owner_pid, nil
+                        end,
+                    },
+                    monitor = function() return true, nil end,
+                },
+                time = {
+                    after = function()
+                        return { case_receive = function(self) return { ch = self } end }
+                    end,
+                },
+                channel = {
+                    select = function(cases)
+                        if #cases == 2 then
+                            return { ok = true, channel = events_ch, value = { kind = "CANCEL" } }
+                        end
+                        return { ok = true, channel = events_ch, value = { kind = "MONITOR_DOWN", from = owner_pid } }
+                    end,
+                },
+                logger = { info = function() end },
+            }
+
+            local claimed, reason = central._claim_central_singleton(events_ch, fake_deps)
+            test.is_false(claimed)
+            test.eq(reason, "cancel")
+        end)
+    end)
 end
 
 return { run = test.run_cases(define_tests) }
