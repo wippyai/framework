@@ -438,6 +438,25 @@ local function wait_standby_backoff(events: any, attempt: integer, deps: any?): 
     end
 end
 
+local function is_transient_registry_error(err: any): boolean
+    if err == nil then return false end
+    local kind_ok, kind = pcall(function() return err:kind() end)
+    if kind_ok and (tostring(kind) == "Unavailable" or tostring(kind) == "Timeout") then
+        return true
+    end
+    local retry_ok, retryable = pcall(function() return err:retryable() end)
+    if retry_ok and retryable == true then return true end
+    local msg = string.lower(tostring(err))
+    return msg:find("no raft leader", 1, true) ~= nil
+        or msg:find("not the raft leader", 1, true) ~= nil
+        or msg:find("leadership", 1, true) ~= nil
+        or msg:find("not available", 1, true) ~= nil
+        or msg:find("not a managed member", 1, true) ~= nil
+        or msg:find("unavailable", 1, true) ~= nil
+        or msg:find("timeout", 1, true) ~= nil
+        or msg:find("timed out", 1, true) ~= nil
+end
+
 -- Claim the cluster-wide central hub singleton. Standby nodes monitor the
 -- active owner and promote automatically if the active node exits or crashes.
 local function claim_central_singleton(events: any, deps: any?): (boolean, string?)
@@ -448,6 +467,7 @@ local function claim_central_singleton(events: any, deps: any?): (boolean, strin
     local monitor_miss: any = nil
     local last_owner_pid: string? = nil
     local same_owner_retries = 0
+    local transient_retries = 0
     while true do
         local registered, register_err = proc.registry.register(
             consts.CENTRAL_HUB_REGISTRY_NAME, nil, proc.registry.CONSISTENT)
@@ -455,13 +475,36 @@ local function claim_central_singleton(events: any, deps: any?): (boolean, strin
             return true, nil
         end
         if not is_already_exists(register_err) then
+            if is_transient_registry_error(register_err) then
+                transient_retries = transient_retries + 1
+                if transient_retries == 1 then
+                    log:info("relay central hub registration deferred during cluster transition; retrying", {
+                        error = tostring(register_err),
+                    })
+                end
+                local stop_reason = wait_standby_backoff(events, transient_retries, deps)
+                if stop_reason then return false, stop_reason end
+                goto continue_claim
+            end
             error("failed to register relay central hub: " .. tostring(register_err))
         end
         local owner, lookup_err = proc.registry.lookup(
             consts.CENTRAL_HUB_REGISTRY_NAME, proc.registry.CONSISTENT)
         if lookup_err and not is_not_found(lookup_err) then
+            if is_transient_registry_error(lookup_err) then
+                transient_retries = transient_retries + 1
+                if transient_retries == 1 then
+                    log:info("relay central hub owner lookup deferred during cluster transition; retrying", {
+                        error = tostring(lookup_err),
+                    })
+                end
+                local stop_reason = wait_standby_backoff(events, transient_retries, deps)
+                if stop_reason then return false, stop_reason end
+                goto continue_claim
+            end
             error("failed to inspect relay central hub owner: " .. tostring(lookup_err))
         end
+        transient_retries = 0
         if owner then
             local owner_pid = tostring(owner)
             if owner_pid == self_pid then return true, nil end
@@ -475,6 +518,12 @@ local function claim_central_singleton(events: any, deps: any?): (boolean, strin
             end
             local monitored, monitor_err = proc.monitor(owner_pid)
             if monitor_err or not monitored then
+                if monitor_err and is_transient_registry_error(monitor_err) then
+                    transient_retries = transient_retries + 1
+                    local stop_reason = wait_standby_backoff(events, transient_retries, deps)
+                    if stop_reason then return false, stop_reason end
+                    goto continue_claim
+                end
                 if monitor_miss or (monitor_err and not is_not_found(monitor_err)) then
                     error("failed to monitor relay central hub owner: " .. tostring(monitor_err or "no acknowledgement"))
                 end
@@ -509,6 +558,7 @@ local function claim_central_singleton(events: any, deps: any?): (boolean, strin
         elseif monitor_miss then
             error("failed to claim relay central hub after owner exit: " .. tostring(monitor_miss))
         end
+        ::continue_claim::
     end
 end
 
