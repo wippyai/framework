@@ -58,12 +58,31 @@ local function record_failure(
     cs.failed = cs.failed + 1
 end
 
+-- Read how many suites may run at once; one by default
+local function suite_workers(): (number?, string?)
+    local configured = env.get("WIPPY_TEST_WORKERS")
+    if configured == nil or configured == "" then
+        return 1, nil
+    end
+    local count = tonumber(configured)
+    if not count or count < 1 or count % 1 ~= 0 then
+        return nil, "WIPPY_TEST_WORKERS must be a positive integer, got " .. tostring(configured)
+    end
+    return count, nil
+end
+
 -- Main test runner logic
 local function run_tests(): number
     local args: {string}? = io.args()
     local require_cases = env.get("WIPPY_TEST_REQUIRE_CASES") == "1"
 
     display.begin()
+
+    local workers, workers_err = suite_workers()
+    if not workers then
+        display.error("Error: " .. tostring(workers_err))
+        return 1
+    end
 
     -- Discover test functions from registry
     local raw_entries, err = registry.find({["meta.type"] = "test"})
@@ -107,15 +126,44 @@ local function run_tests(): number
     local done_ch = channel.new()
     local processor_done = channel.new(1)
 
-    -- Shared state between message processor and main loop
+    -- Shared state between message processor and suite workers
     local case_stats: {[string]: CaseStats} = {}
-    local all_failures: {Failure} = {}
     local declared_cases: {[string]: number} = {}
     local entry_status: {[string]: string} = {}
     local completions: {[string]: any} = {}
     local completion_counts: {[string]: number} = {}
     local control_channels: {[string]: any} = {}
-    local current_running_entry_id: string? = nil
+    local entry_suite: {[string]: number} = {}
+    local running_entry: {[number]: string} = {}
+
+    -- Each suite keeps its output and failures. The output of one suite is
+    -- printed at a time, in suite order, as soon as the earlier suites finish.
+    local suite_output: {{() -> ()}} = {}
+    local suite_failures: {{Failure}} = {}
+    local suite_finished: {[number]: boolean} = {}
+    local printed_suite = 1
+    local printed_lines = 0
+
+    local function flush_output()
+        while suite_output[printed_suite] do
+            local lines = suite_output[printed_suite]
+            while printed_lines < #lines do
+                printed_lines = printed_lines + 1
+                lines[printed_lines]()
+            end
+            if not suite_finished[printed_suite] then
+                return
+            end
+            suite_output[printed_suite] = nil
+            printed_suite = printed_suite + 1
+            printed_lines = 0
+        end
+    end
+
+    local function emit(suite_index: number, line: () -> ())
+        table.insert(suite_output[suite_index], line)
+        flush_output()
+    end
 
     -- Background message processor: renders case events as they arrive
     coroutine.spawn(function()
@@ -152,7 +200,8 @@ local function run_tests(): number
 
                 -- Attribute events by entry identity; ignore late events from completed/timed-out entries
                 local status = entry_status[ref_id]
-                if verdict.is_event_applicable(ref_id, current_running_entry_id, status) then
+                local suite_index = entry_suite[ref_id]
+                if suite_index and verdict.is_event_applicable(ref_id, running_entry[suite_index], status) then
                     if not case_stats[ref_id] then
                         case_stats[ref_id] = { passed = 0, failed = 0, skipped = 0 }
                     end
@@ -171,16 +220,22 @@ local function run_tests(): number
                     elseif msg_type == "test:case:pass" then
                         local cs = case_stats[ref_id]
                         if cs then cs.passed = cs.passed + 1 end
-                        display.case_pass(tostring(data.suite or ""), tostring(data.test or ""), tonumber(data.duration) or 0)
+                        emit(suite_index, function()
+                            display.case_pass(tostring(data.suite or ""), tostring(data.test or ""), tonumber(data.duration) or 0)
+                        end)
 
                     elseif msg_type == "test:case:fail" then
-                        record_failure(all_failures, case_stats, ref_id, tostring(data.suite or ""), tostring(data.test or ""), tostring(data.error or "unknown error"))
-                        display.case_fail(tostring(data.suite or ""), tostring(data.test or ""), tostring(data.error or ""), tonumber(data.duration) or 0)
+                        record_failure(suite_failures[suite_index] :: {Failure}, case_stats, ref_id, tostring(data.suite or ""), tostring(data.test or ""), tostring(data.error or "unknown error"))
+                        emit(suite_index, function()
+                            display.case_fail(tostring(data.suite or ""), tostring(data.test or ""), tostring(data.error or ""), tonumber(data.duration) or 0)
+                        end)
 
                     elseif msg_type == "test:case:skip" then
                         local cs = case_stats[ref_id]
                         if cs then cs.skipped = cs.skipped + 1 end
-                        display.case_skip(tostring(data.suite or ""), tostring(data.test or ""))
+                        emit(suite_index, function()
+                            display.case_skip(tostring(data.suite or ""), tostring(data.test or ""))
+                        end)
 
                     elseif msg_type == "test:complete" then
                         completions[ref_id] = data
@@ -209,8 +264,13 @@ local function run_tests(): number
         table.insert(ordered, { name = "other", tests = no_suite })
     end
 
-    -- Execute each suite sequentially
-    for _, suite in ipairs(ordered) do
+    local function run_suite(suite_index: number)
+        local suite = ordered[suite_index]
+        local all_failures = suite_failures[suite_index]
+        local function fail_line(test_name: string, error_msg: string)
+            emit(suite_index, function() display.case_fail(suite.name, test_name, error_msg, 0) end)
+        end
+
         local suite_start = time.now()
         local suite_timeout: any = nil
         for _, entry in ipairs(suite.tests) do
@@ -228,7 +288,8 @@ local function run_tests(): number
         for i, entry in ipairs(suite.tests) do
             local entry_id = tostring((entry :: any).id)
             local test_name = discovery.short_name(entry_id)
-            display.test_progress(test_name, suite.name, i, #suite.tests, completed_tests, total_tests)
+            local completed_before_suite = completed_tests - (i - 1)
+            display.test_progress(test_name, suite.name, i, #suite.tests, completed_before_suite, total_tests)
 
             local entry_meta: any = (entry :: any).meta or {}
             local test_timeout = entry_meta.timeout
@@ -241,10 +302,11 @@ local function run_tests(): number
 
             if suite_expired then
                 record_failure(all_failures, case_stats, entry_id, suite.name, test_name, "suite deadline expired before test started")
-                display.case_fail(suite.name, test_name, "suite deadline expired before test started", 0)
+                fail_line(test_name, "suite deadline expired before test started")
             else
+                entry_suite[entry_id] = suite_index
                 entry_status[entry_id] = "running"
-                current_running_entry_id = entry_id
+                running_entry[suite_index] = entry_id
                 control_channels[entry_id] = channel.new(2)
 
                 local entry_pid: string?, spawn_err: any = process.spawn("wippy.test:runner_entry", "wippy.test:runner_host", {
@@ -253,10 +315,10 @@ local function run_tests(): number
 
                 if spawn_err or not entry_pid then
                     entry_status[entry_id] = "completed"
-                    current_running_entry_id = nil
+                    running_entry[suite_index] = nil
                     local error_msg = "test process failed to start: " .. tostring(spawn_err or "no PID")
                     record_failure(all_failures, case_stats, entry_id, suite.name, test_name, error_msg)
-                    display.case_fail(suite.name, test_name, error_msg, 0)
+                    fail_line(test_name, error_msg)
                 else
                     local response, deadline_expired = wait_for(control_channels[entry_id], test_timeout, suite_deadline)
                     suite_expired = deadline_expired
@@ -272,7 +334,7 @@ local function run_tests(): number
                     if not control then
                         -- Timed out! Mark status first so any arriving events are immediately dropped
                         entry_status[entry_id] = "timed_out"
-                        current_running_entry_id = nil
+                        running_entry[suite_index] = nil
 
                         local sent, send_err = process.send(entry_pid, "runner:cancel", true)
                         local cancel_error: string? = nil
@@ -307,12 +369,12 @@ local function run_tests(): number
                         local error_msg = problem and problem.message or "test timed out"
 
                         record_failure(all_failures, case_stats, entry_id, suite.name, test_name, error_msg)
-                        display.case_fail(suite.name, test_name, error_msg, 0)
+                        fail_line(test_name, error_msg)
                         if cancel_error then error(cancel_error) end
                     else
                         -- The result is ordered after the function's case events.
                         entry_status[entry_id] = "completed"
-                        current_running_entry_id = nil
+                        running_entry[suite_index] = nil
 
                         local cs = case_stats[entry_id]
                         local case_count = cs and ((cs.passed or 0) + (cs.failed or 0) + (cs.skipped or 0)) or 0
@@ -333,7 +395,7 @@ local function run_tests(): number
 
                         if problem then
                             record_failure(all_failures, case_stats, entry_id, suite.name, test_name, problem.message)
-                            display.case_fail(suite.name, test_name, problem.message, 0)
+                            fail_line(test_name, problem.message)
                         elseif declared_cases[entry_id] == nil then
                             -- A simple test has no BDD plan or per-case events.
                             if case_count == 0 then
@@ -343,7 +405,7 @@ local function run_tests(): number
                                     case_stats[entry_id] = pcs
                                 end
                                 pcs.passed = pcs.passed + 1
-                                display.case_pass(suite.name, test_name, 0)
+                                emit(suite_index, function() display.case_pass(suite.name, test_name, 0) end)
                             end
                         end
                     end
@@ -374,7 +436,45 @@ local function run_tests(): number
         local suite_count = suite_stats.passed + suite_stats.failed + suite_stats.skipped
         local suite_elapsed = time.now():sub(suite_start):milliseconds()
 
-        display.suite_result(suite.name, suite_count, suite_stats.passed, suite_stats.failed, suite_stats.skipped, suite_elapsed)
+        emit(suite_index, function()
+            display.suite_result(suite.name, suite_count, suite_stats.passed, suite_stats.failed, suite_stats.skipped, suite_elapsed)
+        end)
+        suite_finished[suite_index] = true
+        flush_output()
+    end
+
+    for suite_index = 1, #ordered do
+        suite_output[suite_index] = {}
+        suite_failures[suite_index] = {}
+    end
+
+    -- Each worker takes the next suite until none is left or a worker fails.
+    -- The runner itself is the first worker, so one worker spawns nothing.
+    local schedule: {next_suite: number, error: any} = { next_suite = 0, error = nil }
+    local function run_worker()
+        while schedule.error == nil and schedule.next_suite < #ordered do
+            schedule.next_suite = schedule.next_suite + 1
+            local ok, err = pcall(run_suite, schedule.next_suite)
+            if not ok and schedule.error == nil then
+                schedule.error = err
+            end
+        end
+    end
+
+    local helpers = math.min(workers, #ordered) - 1
+    local helpers_done = channel.new(math.max(helpers, 1))
+    for _ = 1, helpers do
+        coroutine.spawn(function()
+            run_worker()
+            helpers_done:send(true)
+        end)
+    end
+    run_worker()
+    for _ = 1, helpers do
+        helpers_done:receive()
+    end
+    if schedule.error ~= nil then
+        error(schedule.error)
     end
 
     -- Shut down message processor
@@ -383,6 +483,13 @@ local function run_tests(): number
 
     local total_elapsed = time.now():sub(start_time):milliseconds()
     local effective_total = totals.passed + totals.failed + totals.skipped
+
+    local all_failures: {Failure} = {}
+    for _, failures in ipairs(suite_failures) do
+        for _, failure in ipairs(failures) do
+            table.insert(all_failures, failure)
+        end
+    end
 
     display.failures(all_failures)
     display.summary(totals.passed, totals.failed, totals.skipped, effective_total, total_elapsed)
