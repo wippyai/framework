@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.23](https://github.com/wippyai/framework/compare/relay-v0.3.22...relay-v0.3.23) (2026-12-24)
+
+
+### Bug Fixes
+
+* **relay:** add bounded standby backoff on repeated MONITOR_DOWN ([#392](https://github.com/wippyai/framework/issues/392)) ([064ad0a](https://github.com/wippyai/framework/commit/064ad0a3cbda3bf646641075337806e071818803))
+
 ## [0.3.22](https://github.com/wippyai/framework/compare/relay-v0.3.21...relay-v0.3.22) (2026-12-23)
 
 
