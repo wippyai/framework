@@ -413,51 +413,93 @@ local function is_not_found(err: any): boolean
     return string.lower(tostring(err)):find("not found", 1, true) ~= nil
 end
 
+local STANDBY_BACKOFF_BASE_MS = 250
+local STANDBY_BACKOFF_MAX_MS = 2000
+
+local function wait_standby_backoff(events: any, attempt: integer, deps: any?): string?
+    local proc = deps and deps.process or process
+    local ch_mod = deps and deps.channel or channel
+    local time_mod = deps and deps.time or time
+    local shift = math.min(math.max(attempt - 1, 0), 3)
+    local delay_ms = math.min(STANDBY_BACKOFF_MAX_MS, STANDBY_BACKOFF_BASE_MS * (2 ^ shift))
+    local timer = time_mod.after(tostring(delay_ms) .. "ms")
+    while true do
+        local result = ch_mod.select({ events:case_receive(), timer:case_receive() })
+        if not result.ok then return "cancel" end
+        if result.channel == timer then return nil end
+        local event: any = result.value
+        if type(event) == "table" then
+            if event.kind == proc.event.CANCEL then
+                return "cancel"
+            elseif event.kind == proc.event.OUTDATED then
+                return "outdated"
+            end
+        end
+    end
+end
+
 -- Claim the cluster-wide central hub singleton. Standby nodes monitor the
 -- active owner and promote automatically if the active node exits or crashes.
-local function claim_central_singleton(events: any): (boolean, string?)
-    local self_pid = tostring(process.pid())
+local function claim_central_singleton(events: any, deps: any?): (boolean, string?)
+    local proc = deps and deps.process or process
+    local ch_mod = deps and deps.channel or channel
+    local log = deps and deps.logger or logger
+    local self_pid = tostring(proc.pid())
     local monitor_miss: any = nil
+    local last_owner_pid: string? = nil
+    local same_owner_retries = 0
     while true do
-        local registered, register_err = process.registry.register(
-            consts.CENTRAL_HUB_REGISTRY_NAME, nil, process.registry.CONSISTENT)
+        local registered, register_err = proc.registry.register(
+            consts.CENTRAL_HUB_REGISTRY_NAME, nil, proc.registry.CONSISTENT)
         if registered and not register_err then
             return true, nil
         end
         if not is_already_exists(register_err) then
             error("failed to register relay central hub: " .. tostring(register_err))
         end
-        local owner, lookup_err = process.registry.lookup(
-            consts.CENTRAL_HUB_REGISTRY_NAME, process.registry.CONSISTENT)
+        local owner, lookup_err = proc.registry.lookup(
+            consts.CENTRAL_HUB_REGISTRY_NAME, proc.registry.CONSISTENT)
         if lookup_err and not is_not_found(lookup_err) then
             error("failed to inspect relay central hub owner: " .. tostring(lookup_err))
         end
         if owner then
             local owner_pid = tostring(owner)
             if owner_pid == self_pid then return true, nil end
-            local monitored, monitor_err = process.monitor(owner_pid)
+            if owner_pid == last_owner_pid then
+                same_owner_retries = same_owner_retries + 1
+                local stop_reason = wait_standby_backoff(events, same_owner_retries, deps)
+                if stop_reason then return false, stop_reason end
+            else
+                last_owner_pid = owner_pid
+                same_owner_retries = 0
+            end
+            local monitored, monitor_err = proc.monitor(owner_pid)
             if monitor_err or not monitored then
                 if monitor_miss or (monitor_err and not is_not_found(monitor_err)) then
                     error("failed to monitor relay central hub owner: " .. tostring(monitor_err or "no acknowledgement"))
                 end
                 monitor_miss = monitor_err or true
             else
-                logger:info("relay central hub standing by behind active owner", { owner_pid = owner_pid })
+                if same_owner_retries == 0 then
+                    log:info("relay central hub standing by behind active owner", { owner_pid = owner_pid })
+                end
                 while true do
-                    local result = channel.select({ events:case_receive() })
+                    local result = ch_mod.select({ events:case_receive() })
                     if not result.ok then return false, "cancel" end
                     local event: any = result.value
                     if type(event) == "table" then
-                        if event.kind == process.event.CANCEL then
+                        if event.kind == proc.event.CANCEL then
                             return false, "cancel"
-                        elseif event.kind == process.event.OUTDATED then
+                        elseif event.kind == proc.event.OUTDATED then
                             return false, "outdated"
                         elseif tostring(event.from) == owner_pid and (
-                            event.kind == process.event.EXIT or
-                            event.kind == process.event.LINK_DOWN or
-                            event.kind == process.event.MONITOR_DOWN
+                            event.kind == proc.event.EXIT or
+                            event.kind == proc.event.LINK_DOWN or
+                            event.kind == proc.event.MONITOR_DOWN
                         ) then
-                            logger:info("active relay central hub exited; promoting standby", { previous_owner = owner_pid })
+                            if same_owner_retries == 0 then
+                                log:info("active relay central hub exited; promoting standby", { previous_owner = owner_pid })
+                            end
                             break
                         end
                     end
@@ -604,4 +646,5 @@ return {
     _get_or_create_user_hub = get_or_create_user_hub,
     _handle_client_connection = handle_client_connection,
     _handle_process_event = handle_process_event,
+    _claim_central_singleton = claim_central_singleton,
 }
