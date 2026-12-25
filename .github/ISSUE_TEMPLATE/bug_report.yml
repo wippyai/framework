@@ -1,0 +1,74 @@
+name: Bug report
+description: Report a reproducible problem in a framework module.
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report security vulnerabilities privately under the [security policy](https://github.com/wippyai/framework/security/policy), not here.
+        Remove tokens, API keys and personal data from entries and logs.
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      options:
+        - actor
+        - agent
+        - bootloader
+        - docs
+        - embeddings
+        - facade
+        - llm
+        - migration
+        - relay
+        - security
+        - session-util
+        - terminal
+        - test
+        - usage
+        - views
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Module version from `wippy.lock`, and `wippy version`.
+      placeholder: wippy/llm 0.5.30, wippy v0.3.72a
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: The smallest entries, Lua code and commands that show the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error output
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues.
+          required: true
+        - label: I removed credentials and private data.
+          required: true
