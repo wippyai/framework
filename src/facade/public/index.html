@@ -93,6 +93,10 @@
                     return;
                 }
                 var rel = window.location.pathname + window.location.search + window.location.hash;
+                if (rel === '/') {
+                    window.location.href = loginPath;
+                    return;
+                }
                 loginUrl.searchParams.set(paramName, rel);
                 window.location.href = loginUrl.toString();
             } catch (e) {
