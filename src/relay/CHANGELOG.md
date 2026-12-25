@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.24](https://github.com/wippyai/framework/compare/relay-v0.3.23...relay-v0.3.24) (2026-12-25)
+
+
+### Bug Fixes
+
+* **relay:** retry transient raft errors during central singleton claim ([#394](https://github.com/wippyai/framework/issues/394)) ([b2d785f](https://github.com/wippyai/framework/commit/b2d785f54ec9587f1284243bd121903bb50406af))
+
 ## [0.3.23](https://github.com/wippyai/framework/compare/relay-v0.3.22...relay-v0.3.23) (2026-12-24)
 
 

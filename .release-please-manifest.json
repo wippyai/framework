@@ -7,7 +7,7 @@
   "src/facade": "0.6.63",
   "src/llm": "0.5.36",
   "src/migration": "0.3.29",
-  "src/relay": "0.3.23",
+  "src/relay": "0.3.24",
   "src/security": "0.4.3",
   "src/session-util": "0.0.1",
   "src/terminal": "0.4.6",
