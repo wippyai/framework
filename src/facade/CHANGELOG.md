@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.64](https://github.com/wippyai/framework/compare/facade-v0.6.63...facade-v0.6.64) (2026-12-25)
+
+
+### Bug Fixes
+
+* **facade:** omit login_redirect_param when already at workspace root ([#396](https://github.com/wippyai/framework/issues/396)) ([47bec8d](https://github.com/wippyai/framework/commit/47bec8d977c71dba4d587ea9a07975f7ccec652a))
+
 ## [0.6.63](https://github.com/wippyai/framework/compare/facade-v0.6.62...facade-v0.6.63) (2026-12-23)
 
 
