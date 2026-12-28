@@ -405,7 +405,11 @@ local function read_eventstream(stream, on_event: (any) -> string?): string?
         end
 
         if #chunk > 0 then
-            buf = buf .. chunk
+            if buf == "" then
+                buf = chunk
+            else
+                buf = buf .. chunk
+            end
             local pos: integer = 1
 
             while true do
@@ -427,7 +431,9 @@ local function read_eventstream(stream, on_event: (any) -> string?): string?
                 end
             end
 
-            if pos > 1 then
+            if pos > #buf then
+                buf = ""
+            elseif pos > 1 then
                 buf = buf:sub(pos)
             end
         end
@@ -453,16 +459,58 @@ function bedrock_client.process_converse_stream(stream_response, callbacks)
     local on_error = callbacks.on_error or function(_info: any) end
     local on_done = callbacks.on_done or function(_result: any) end
 
-    local full_content = ""
+    local content_chunks: {string} = {}
     local tool_calls = {}
     local thinking_blocks = {}
+    local thinking_text_chunks: {[number]: {string}} = {}
+    local thinking_sig_chunks: {[number]: {string}} = {}
     local finish_reason = nil
     local usage = {}
     local content_blocks = {}
     local error_reported = false
     local metadata = stream_response.metadata or {}
-    local redacted_bytes: {[number]: string} = {}
+    local redacted_bytes_chunks: {[number]: {string}} = {}
     local layout = {}
+    local layout_text_chunks: {[number]: {string}} = {}
+
+    local function finalize_block_chunks(index: number)
+        local tchunks = layout_text_chunks[index]
+        if tchunks and layout[index] then
+            layout[index].text = table.concat(tchunks)
+            layout_text_chunks[index] = nil
+        end
+        local th_chunks = thinking_text_chunks[index]
+        if th_chunks and thinking_blocks[index] then
+            thinking_blocks[index].thinking = table.concat(th_chunks)
+            thinking_text_chunks[index] = nil
+        end
+        local sig_chunks = thinking_sig_chunks[index]
+        if sig_chunks and thinking_blocks[index] then
+            thinking_blocks[index].signature = table.concat(sig_chunks)
+            thinking_sig_chunks[index] = nil
+        end
+    end
+
+    local function finalize_all_chunks()
+        for index, tchunks in pairs(layout_text_chunks) do
+            if layout[index] then
+                layout[index].text = table.concat(tchunks)
+            end
+        end
+        layout_text_chunks = {}
+        for index, th_chunks in pairs(thinking_text_chunks) do
+            if thinking_blocks[index] then
+                thinking_blocks[index].thinking = table.concat(th_chunks)
+            end
+        end
+        thinking_text_chunks = {}
+        for index, sig_chunks in pairs(thinking_sig_chunks) do
+            if thinking_blocks[index] then
+                thinking_blocks[index].signature = table.concat(sig_chunks)
+            end
+        end
+        thinking_sig_chunks = {}
+    end
 
     local function handle_event(event): string?
         -- Converse stream events use top-level keys instead of a "type" field
@@ -486,7 +534,7 @@ function bedrock_client.process_converse_stream(stream_response, callbacks)
                 tool_calls[index] = {
                     id = start_block.toolUse.toolUseId or "",
                     name = start_block.toolUse.name or "",
-                    partial_json = ""
+                    partial_json_chunks = {}
                 }
             end
         elseif event.contentBlockDelta then
@@ -496,9 +544,18 @@ function bedrock_client.process_converse_stream(stream_response, callbacks)
 
             if delta.text then
                 local text_chunk = tostring(delta.text)
-                full_content = full_content .. text_chunk
-                layout[index] = layout[index] or { kind = "text", text = "" }
-                layout[index].text = layout[index].text .. text_chunk
+                if text_chunk ~= "" then
+                    content_chunks[#content_chunks + 1] = text_chunk
+                end
+                local tchunks = layout_text_chunks[index]
+                if not tchunks then
+                    layout[index] = layout[index] or { kind = "text", text = "" }
+                    tchunks = {}
+                    layout_text_chunks[index] = tchunks
+                end
+                if text_chunk ~= "" then
+                    tchunks[#tchunks + 1] = text_chunk
+                end
                 on_content(text_chunk)
             elseif delta.reasoningContent then
                 -- ConverseStream opens reasoning blocks with their first delta, not contentBlockStart.
@@ -512,35 +569,55 @@ function bedrock_client.process_converse_stream(stream_response, callbacks)
                         return "Invalid base64 in redactedContent delta"
                     end
                     thinking_blocks[index] = thinking_blocks[index] or { type = "redacted_thinking", data = "" }
-                    redacted_bytes[index] = (redacted_bytes[index] or "") .. bytes
+                    local rchunks = redacted_bytes_chunks[index]
+                    if not rchunks then
+                        rchunks = {}
+                        redacted_bytes_chunks[index] = rchunks
+                    end
+                    rchunks[#rchunks + 1] = bytes
                     layout[index] = { kind = "thinking", block = thinking_blocks[index] }
                 else
                     local block = thinking_blocks[index] or { type = "thinking", thinking = "", signature = "" }
                     thinking_blocks[index] = block
                     layout[index] = { kind = "thinking", block = block }
                     if rc.text then
-                        on_thinking(tostring(rc.text), "summary")
-                        block.thinking = block.thinking .. rc.text
+                        local rc_text = tostring(rc.text)
+                        on_thinking(rc_text, "summary")
+                        if rc_text ~= "" then
+                            local th_chunks = thinking_text_chunks[index]
+                            if not th_chunks then
+                                th_chunks = {}
+                                thinking_text_chunks[index] = th_chunks
+                            end
+                            th_chunks[#th_chunks + 1] = rc_text
+                        end
                     end
-                    if rc.signature then
-                        block.signature = block.signature .. rc.signature
+                    if rc.signature and rc.signature ~= "" then
+                        local sig_chunks = thinking_sig_chunks[index]
+                        if not sig_chunks then
+                            sig_chunks = {}
+                            thinking_sig_chunks[index] = sig_chunks
+                        end
+                        sig_chunks[#sig_chunks + 1] = rc.signature
                     end
                 end
             elseif delta.toolUse then
-                if tool_calls[index] then
-                    tool_calls[index].partial_json = tool_calls[index].partial_json .. (delta.toolUse.input or "")
+                if tool_calls[index] and delta.toolUse.input and delta.toolUse.input ~= "" then
+                    local pchunks = tool_calls[index].partial_json_chunks
+                    pchunks[#pchunks + 1] = delta.toolUse.input
                 end
             end
         elseif event.contentBlockStop then
             local index = (event.contentBlockStop.contentBlockIndex or 0)
+            finalize_block_chunks(index)
 
-            if redacted_bytes[index] then
-                thinking_blocks[index].data = base64.encode(redacted_bytes[index])
-                redacted_bytes[index] = nil
+            if redacted_bytes_chunks[index] then
+                thinking_blocks[index].data = base64.encode(table.concat(redacted_bytes_chunks[index]))
+                redacted_bytes_chunks[index] = nil
             end
 
-            if tool_calls[index] and tool_calls[index].partial_json then
-                local json_str = tostring(tool_calls[index].partial_json)
+            if tool_calls[index] and tool_calls[index].partial_json_chunks then
+                local json_str = table.concat(tool_calls[index].partial_json_chunks)
                 -- A toolUse block without input deltas carries an empty input object.
                 local arguments, raw_arguments, arguments_error = {}, nil, nil
                 if json_str ~= "" then
@@ -582,6 +659,9 @@ function bedrock_client.process_converse_stream(stream_response, callbacks)
         end
         return nil, stream_err
     end
+
+    finalize_all_chunks()
+    local full_content = table.concat(content_chunks)
 
     local final_tool_calls = {}
     for _, tool_call in ipairs(transport.in_index_order(tool_calls)) do

@@ -25,7 +25,6 @@ local function handle_streaming(stream_response, context, stream_config, err)
             :build()
     end
 
-    local full_content = ""
     local tool_calls = {}
     local finish_reason = nil
     local final_usage = nil
@@ -34,7 +33,6 @@ local function handle_streaming(stream_response, context, stream_config, err)
     local _, stream_err, stream_result = generate_handler._client.process_converse_stream(stream_response, {
         on_content = function(chunk)
             streamer:buffer_content(chunk)
-            full_content = full_content .. chunk
         end,
 
         on_thinking = function(chunk, kind)

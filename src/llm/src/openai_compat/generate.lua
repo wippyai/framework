@@ -26,7 +26,7 @@ local function handle_streaming(stream_response, context, stream_config, err)
             :build()
     end
 
-    local full_content = ""
+    local content_chunks: {string} = {}
     local tool_calls = {}
     local finish_reason = nil
     local final_usage = nil
@@ -38,7 +38,9 @@ local function handle_streaming(stream_response, context, stream_config, err)
     local _, stream_err, _ = generate_handler._client.process_stream(stream_response, {
         on_content = function(chunk)
             streamer:buffer_content(chunk)
-            full_content = full_content .. chunk
+            if chunk ~= "" then
+                content_chunks[#content_chunks + 1] = chunk
+            end
         end,
 
         on_tool_call = function(tool_info)
@@ -93,7 +95,7 @@ local function handle_streaming(stream_response, context, stream_config, err)
     local response = {
         success = true,
         result = {
-            content = full_content,
+            content = table.concat(content_chunks),
             tool_calls = tool_calls
         },
         tokens = generate_handler._mapper.map_tokens(final_usage),

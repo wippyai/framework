@@ -1689,6 +1689,32 @@ local function define_tests()
                 local tools = openai_mapper.map_tools({ { name = "lookup", description = "Look up", schema = schema } })
                 test.is_true(json.encode(tools):find('"parameters":' .. text, 1, true) ~= nil)
             end)
+
+            it("replays invalid or truncated raw string tool arguments as valid JSON without losing visibility", function()
+                local raw_truncated = '{"path":"/tmp/foo.lua","content":"local x = 1'
+                local mapped = openai_mapper.map_messages({
+                    { role = "user", content = "Write foo.lua" },
+                    { role = "function_call", function_call = { id = "call_bad", name = "write_file", arguments = raw_truncated } },
+                    { role = "function_result", function_call_id = "call_bad", name = "write_file", content = "Failed to parse arguments", is_error = true },
+                    { role = "function_call", function_call = { id = "call_empty", name = "write_file", arguments = "" } },
+                    { role = "function_result", function_call_id = "call_empty", name = "write_file", content = "Failed to parse arguments", is_error = true },
+                    { role = "function_call", function_call = { id = "call_nil", name = "ping", arguments = nil } },
+                    { role = "function_result", function_call_id = "call_nil", name = "ping", content = "ok" },
+                })
+
+                local args_bad = mapped[2].tool_calls[1]["function"].arguments
+                local decoded_bad, err_bad = json.decode(args_bad)
+                test.is_nil(err_bad)
+                test.eq(decoded_bad._raw_arguments, raw_truncated)
+
+                local args_empty = mapped[4].tool_calls[1]["function"].arguments
+                local decoded_empty, err_empty = json.decode(args_empty)
+                test.is_nil(err_empty)
+                test.eq(decoded_empty._raw_arguments, "")
+
+                local args_nil = mapped[6].tool_calls[1]["function"].arguments
+                test.eq(args_nil, "{}")
+            end)
         end)
     end)
 end

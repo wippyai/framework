@@ -1412,6 +1412,21 @@ local function define_tests()
                 test.eq(json.encode(tools[1].parameters), text)
                 test.is_true(json.encode(tools):find('"parameters":' .. text, 1, true) ~= nil)
             end)
+
+            it("replays invalid or truncated raw string tool arguments as valid JSON", function()
+                local raw_truncated = '{"path":"/tmp/foo.lua","content":"local x = 1'
+                local items = openai_mapper.map_messages({
+                    { role = "user", content = "Write foo.lua" },
+                    { role = "function_call", function_call = { id = "call_bad", name = "write_file", arguments = raw_truncated } },
+                    { role = "function_result", function_call_id = "call_bad", name = "write_file", content = "Failed", is_error = true },
+                    { role = "function_call", function_call = { id = "call_nil", name = "ping", arguments = nil } },
+                })
+
+                local decoded, err = json.decode(tostring(items[2].arguments))
+                test.is_nil(err)
+                test.eq(decoded._raw_arguments, raw_truncated)
+                test.eq(items[4].arguments, "{}")
+            end)
         end)
     end)
 end

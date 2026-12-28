@@ -222,7 +222,7 @@ function openai_client.process_stream(stream_response, callbacks): (string?, any
         return nil, "Invalid stream response"
     end
 
-    local full_content = ""
+    local content_chunks: {string} = {}
     local final_response = nil
     local final_usage = nil
     local response_id = nil
@@ -230,8 +230,9 @@ function openai_client.process_stream(stream_response, callbacks): (string?, any
     local incomplete_reason = nil
     local metadata = stream_response.metadata or {}
 
-    local pending_calls = {}
-    local sent_calls = {}
+    local pending_calls: {[string]: any} = {}
+    local pending_call_list: {any} = {}
+    local sent_calls: {[string]: boolean} = {}
 
     callbacks = callbacks or {}
     local on_content = callbacks.on_content or function(...) end
@@ -240,7 +241,51 @@ function openai_client.process_stream(stream_response, callbacks): (string?, any
     local on_error = callbacks.on_error or function(...) end
     local on_done = callbacks.on_done or function(...) end
 
-    local function emit_call(item_id)
+    local function ensure_pending_call(key: string, output_index: any): any
+        local entry = pending_calls[key]
+        if not entry then
+            entry = {
+                key = key,
+                output_index = output_index,
+                seq = #pending_call_list + 1,
+                arguments = nil,
+                argument_chunks = {}
+            }
+            pending_calls[key] = entry
+            pending_call_list[#pending_call_list + 1] = entry
+        elseif output_index ~= nil and entry.output_index == nil then
+            entry.output_index = output_index
+        end
+        return entry
+    end
+
+    local function materialize_arguments(call: any): string
+        if call.arguments ~= nil then
+            return call.arguments
+        end
+        local args = call.argument_chunks and table.concat(call.argument_chunks) or ""
+        call.arguments = args
+        call.argument_chunks = nil
+        return args
+    end
+
+    local function ordered_calls(): {any}
+        local list = {}
+        for _, call in ipairs(pending_call_list) do
+            list[#list + 1] = call
+        end
+        if #list > 1 then
+            table.sort(list, function(a, b)
+                local ai = type(a.output_index) == "number" and a.output_index or math.huge
+                local bi = type(b.output_index) == "number" and b.output_index or math.huge
+                if ai ~= bi then return ai < bi end
+                return a.seq < b.seq
+            end)
+        end
+        return list
+    end
+
+    local function emit_call(item_id: string)
         local call = pending_calls[item_id]
         if not call or not call.call_id or not call.name then return end
         if sent_calls[call.call_id] then return end
@@ -248,18 +293,18 @@ function openai_client.process_stream(stream_response, callbacks): (string?, any
         on_tool_call({
             id = call.call_id,
             name = call.name,
-            arguments = call.arguments or ""
+            arguments = materialize_arguments(call)
         })
     end
 
-    local function build_result(response_override)
+    local function build_result(full_content: string, response_override: any)
         local tool_calls_out = {}
-        for _, call in pairs(pending_calls) do
+        for _, call in ipairs(ordered_calls()) do
             if call.call_id and call.name then
                 table.insert(tool_calls_out, {
                     id = call.call_id,
                     name = call.name,
-                    arguments = call.arguments or ""
+                    arguments = materialize_arguments(call)
                 })
             end
         end
@@ -296,208 +341,171 @@ function openai_client.process_stream(stream_response, callbacks): (string?, any
     -- terminal response payload, without output_text deltas. The output array
     -- holds the whole message, so take the text from there when the delta
     -- stream produced none.
-    local function recover_terminal_content(terminal_response)
-        if full_content ~= "" then return end
-        if not terminal_response or not terminal_response.output then return end
+    local function recover_terminal_content(full_content: string, terminal_response: any): string
+        if full_content ~= "" then return full_content end
+        if not terminal_response or not terminal_response.output then return full_content end
         local text = openai_mapper.collect_output_text(terminal_response.output)
-        if text == "" then return end
-        full_content = text
+        if text == "" then return full_content end
         on_content(text)
+        return text
     end
 
-    local function finish_stream(response_override): (string, any, any)
-        for key, _ in pairs(pending_calls) do
-            emit_call(key)
+    local function finish_stream(response_override: any): (string, any)
+        for _, call in ipairs(ordered_calls()) do
+            emit_call(call.key)
         end
-        recover_terminal_content(response_override or final_response)
-        local result: any = build_result(response_override)
+        local full_content = table.concat(content_chunks)
+        full_content = recover_terminal_content(full_content, response_override or final_response)
+        local result: any = build_result(full_content, response_override)
         close_stream()
         on_done(result)
-        return full_content, nil, result
+        return full_content, result
     end
 
-    local leftover = ""
-    local eof = false
+    local finished = false
+    local finished_content = ""
+    local finished_result: any = nil
+    local failed_error_info: any = nil
 
-    while not eof do
-        local chunk, err = stream_response.stream:read()
+    local ok, err, is_read_err = transport.read_sse(stream_response.stream, function(_event_type, data_line)
+        if data_line == "" or data_line == "[DONE]" then
+            return false
+        end
 
-        if err then
+        local parsed, parse_err = json.decode(data_line)
+        if parse_err or type(parsed) ~= "table" then
+            return false
+        end
+
+        local etype = parsed.type
+
+        if etype == "response.created" or etype == "response.in_progress" then
+            if parsed.response then
+                if parsed.response.id then response_id = parsed.response.id end
+                if parsed.response.status then response_status = parsed.response.status end
+            end
+        elseif etype == "response.output_item.added" then
+            local item = parsed.item
+            if item and item.type == "function_call" then
+                local key = item.id or item.call_id
+                if key then
+                    local entry = ensure_pending_call(key, parsed.output_index)
+                    entry.call_id = item.call_id or entry.call_id
+                    entry.name = item.name or entry.name
+                    if item.arguments and item.arguments ~= "" then
+                        entry.arguments = item.arguments
+                        entry.argument_chunks = nil
+                    end
+                end
+            end
+        elseif etype == "response.output_text.delta" then
+            if parsed.delta and parsed.delta ~= "" then
+                content_chunks[#content_chunks + 1] = parsed.delta
+                on_content(parsed.delta)
+            end
+        elseif etype == "response.function_call_arguments.delta" then
+            local key = parsed.item_id
+            if key then
+                local entry = ensure_pending_call(key, parsed.output_index)
+                if parsed.delta and parsed.delta ~= "" then
+                    if entry.arguments ~= nil then
+                        entry.argument_chunks = { entry.arguments, parsed.delta }
+                        entry.arguments = nil
+                    else
+                        local chunks = entry.argument_chunks
+                        chunks[#chunks + 1] = parsed.delta
+                    end
+                end
+            end
+        elseif etype == "response.function_call_arguments.done" then
+            local key = parsed.item_id
+            if key then
+                local entry = ensure_pending_call(key, parsed.output_index)
+                if parsed.arguments then
+                    entry.arguments = parsed.arguments
+                    entry.argument_chunks = nil
+                end
+                if parsed.name then
+                    entry.name = parsed.name
+                end
+                emit_call(key)
+            end
+        elseif etype == "response.output_item.done" then
+            local item = parsed.item
+            if item and item.type == "function_call" then
+                local key = item.id or item.call_id
+                if key then
+                    local entry = ensure_pending_call(key, parsed.output_index)
+                    entry.call_id = item.call_id or entry.call_id
+                    entry.name = item.name or entry.name
+                    if item.arguments and item.arguments ~= "" then
+                        entry.arguments = item.arguments
+                        entry.argument_chunks = nil
+                    end
+                    emit_call(key)
+                end
+            end
+        elseif etype == "response.reasoning_summary_text.delta" or etype == "response.reasoning_text.delta" then
+            if parsed.delta and parsed.delta ~= "" then
+                on_reasoning(parsed.delta, etype == "response.reasoning_text.delta" and "text" or "summary")
+            end
+        elseif etype == "response.completed" then
+            if parsed.response then
+                final_response = parsed.response
+                final_usage = parsed.response.usage
+                response_status = parsed.response.status or "completed"
+                response_id = parsed.response.id or response_id
+                if parsed.response.incomplete_details then
+                    incomplete_reason = parsed.response.incomplete_details.reason
+                end
+                -- response.completed is the terminal event. Some
+                -- Responses transports keep the HTTP connection alive,
+                -- so waiting for EOF can block an otherwise finished turn.
+                finished_content, finished_result = finish_stream(parsed.response)
+                finished = true
+                return true
+            end
+        elseif etype == "response.incomplete" then
+            if parsed.response then
+                final_response = parsed.response
+                final_usage = parsed.response.usage
+                response_status = parsed.response.status or "incomplete"
+                if parsed.response.incomplete_details then
+                    incomplete_reason = parsed.response.incomplete_details.reason
+                end
+                finished_content, finished_result = finish_stream(parsed.response)
+                finished = true
+                return true
+            end
+        elseif etype == "response.failed" or etype == "error" or etype == "response.error" then
+            local err_payload = parsed.response and parsed.response.error or parsed.error or parsed
+            local error_info = {
+                message = (err_payload and err_payload.message) or "Responses stream failed",
+                code = err_payload and err_payload.code,
+                type = err_payload and err_payload.type,
+                param = err_payload and err_payload.param
+            }
+            if redact_error then error_info = redact_error(error_info) end
+            on_error(error_info)
+            close_stream()
+            failed_error_info = error_info
+            return true, error_info.message
+        end
+
+        return false
+    end)
+
+    if not ok then
+        if is_read_err then
             if redact_error then err = redact_error(err) end
             on_error(err)
             return nil, err
         end
+        return nil, failed_error_info.message, { error = failed_error_info }
+    end
 
-        if not chunk then
-            if leftover == "" then break end
-            -- Be tolerant of a transport that closes immediately after its
-            -- final data line instead of sending the terminating SSE blank
-            -- line. Complete the frame locally so terminal success and error
-            -- events are still observed.
-            chunk = leftover .. "\n\n"
-            leftover = ""
-            eof = true
-        end
-        if chunk == "" then goto continue end
-
-        if leftover ~= "" then
-            chunk = leftover .. chunk
-            leftover = ""
-        end
-
-        chunk = transport.lf_lines(chunk)
-
-        local last_boundary = 0
-        local pos = 1
-        while true do
-            local found = chunk:find("\n\n", pos, true)
-            if not found then break end
-            last_boundary = found + 1
-            pos = found + 2
-        end
-
-        if last_boundary == 0 then
-            leftover = chunk
-            goto continue
-        end
-
-        local complete = chunk:sub(1, last_boundary)
-        if last_boundary < #chunk then
-            leftover = chunk:sub(last_boundary + 1)
-        end
-
-        -- Use literal newline offsets so a large JSON event does not exhaust
-        -- the pattern matcher while looking for the end of a data line.
-        local cursor = 1
-        while cursor <= #complete do
-            local start = cursor
-            local newline = complete:find("\n", start, true) or (#complete + 1)
-            cursor = newline + 1
-            if complete:sub(start, start + 4) ~= "data:" then
-                goto continue_line
-            end
-
-            local data_start = start + 5
-            if complete:sub(data_start, data_start) == " " then
-                data_start = data_start + 1
-            end
-            local data_line = complete:sub(data_start, newline - 1)
-            if data_line == "" or data_line == "[DONE]" then
-                goto continue_line
-            end
-
-            local parsed, parse_err = json.decode(tostring(data_line))
-            if parse_err or not parsed then
-                goto continue_line
-            end
-
-            local etype = parsed.type
-
-            if etype == "response.created" or etype == "response.in_progress" then
-                if parsed.response then
-                    if parsed.response.id then response_id = parsed.response.id end
-                    if parsed.response.status then response_status = parsed.response.status end
-                end
-            elseif etype == "response.output_item.added" then
-                local item = parsed.item
-                if item and item.type == "function_call" then
-                    local key = item.id or item.call_id
-                    if key then
-                        pending_calls[key] = pending_calls[key] or { arguments = "" }
-                        local entry = pending_calls[key] :: any
-                        entry.call_id = item.call_id or entry.call_id
-                        entry.name = item.name or entry.name
-                        if item.arguments and item.arguments ~= "" then
-                            entry.arguments = item.arguments
-                        end
-                    end
-                end
-            elseif etype == "response.output_text.delta" then
-                if parsed.delta and parsed.delta ~= "" then
-                    full_content = full_content .. parsed.delta
-                    on_content(parsed.delta)
-                end
-            elseif etype == "response.function_call_arguments.delta" then
-                local key = parsed.item_id
-                if key then
-                    pending_calls[key] = pending_calls[key] or { arguments = "" }
-                    if parsed.delta then
-                        pending_calls[key].arguments = (pending_calls[key].arguments or "") .. parsed.delta
-                    end
-                end
-            elseif etype == "response.function_call_arguments.done" then
-                local key = parsed.item_id
-                if key then
-                    pending_calls[key] = pending_calls[key] or { arguments = "" }
-                    if parsed.arguments then
-                        pending_calls[key].arguments = parsed.arguments
-                    end
-                    if parsed.name then
-                        pending_calls[key].name = parsed.name
-                    end
-                    emit_call(key)
-                end
-            elseif etype == "response.output_item.done" then
-                local item = parsed.item
-                if item and item.type == "function_call" then
-                    local key = item.id or item.call_id
-                    if key then
-                        pending_calls[key] = pending_calls[key] or { arguments = "" }
-                        local entry = pending_calls[key] :: any
-                        entry.call_id = item.call_id or entry.call_id
-                        entry.name = item.name or entry.name
-                        if item.arguments and item.arguments ~= "" then
-                            entry.arguments = item.arguments
-                        end
-                        emit_call(key)
-                    end
-                end
-            elseif etype == "response.reasoning_summary_text.delta" or etype == "response.reasoning_text.delta" then
-                if parsed.delta and parsed.delta ~= "" then
-                    on_reasoning(parsed.delta, etype == "response.reasoning_text.delta" and "text" or "summary")
-                end
-            elseif etype == "response.completed" then
-                if parsed.response then
-                    final_response = parsed.response
-                    final_usage = parsed.response.usage
-                    response_status = parsed.response.status or "completed"
-                    response_id = parsed.response.id or response_id
-                    if parsed.response.incomplete_details then
-                        incomplete_reason = parsed.response.incomplete_details.reason
-                    end
-                    -- response.completed is the terminal event. Some
-                    -- Responses transports keep the HTTP connection alive,
-                    -- so waiting for EOF can block an otherwise finished turn.
-                    return finish_stream(parsed.response)
-                end
-            elseif etype == "response.incomplete" then
-                if parsed.response then
-                    final_response = parsed.response
-                    final_usage = parsed.response.usage
-                    response_status = parsed.response.status or "incomplete"
-                    if parsed.response.incomplete_details then
-                        incomplete_reason = parsed.response.incomplete_details.reason
-                    end
-                    return finish_stream(parsed.response)
-                end
-            elseif etype == "response.failed" or etype == "error" or etype == "response.error" then
-                local err_payload = parsed.response and parsed.response.error or parsed.error or parsed
-                local error_info = {
-                    message = (err_payload and err_payload.message) or "Responses stream failed",
-                    code = err_payload and err_payload.code,
-                    type = err_payload and err_payload.type,
-                    param = err_payload and err_payload.param
-                }
-                if redact_error then error_info = redact_error(error_info) end
-                on_error(error_info)
-                close_stream()
-                return nil, error_info.message, { error = error_info }
-            end
-
-            ::continue_line::
-        end
-
-        ::continue::
+    if finished then
+        return finished_content, nil, finished_result
     end
 
     local error_info = {
