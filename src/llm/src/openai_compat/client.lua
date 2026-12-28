@@ -264,18 +264,20 @@ function openai_client.process_stream(stream_response, callbacks)
         return nil, "Invalid stream response"
     end
 
-    local full_content = ""
+    local content_chunks: {string} = {}
     local finish_reason = nil
     local usage = nil
     local metadata = stream_response.metadata or {}
 
-    -- Track tool calls across chunks
-    local tool_calls_accumulator = {}
-    local sent_tool_calls = {}
+    -- Track tool calls across chunks with O(1) lookup by ID and index.
+    local tool_calls_by_id: {[string]: any} = {}
+    local tool_calls_by_index: {[number]: any} = {}
+    local tool_call_list: {any} = {}
+    local sent_tool_calls: {[string]: boolean} = {}
 
     -- Keep the original details and the text emitted to callers in wire order.
     local reasoning_accumulator = {}
-    local reasoning_chunks = {}
+    local reasoning_chunks: {string} = {}
 
     -- Default callbacks
     callbacks = callbacks or {}
@@ -293,273 +295,207 @@ function openai_client.process_stream(stream_response, callbacks)
         on_reasoning(text, kind)
     end
 
-    local leftover = ""
+    local function flush_tool_calls()
+        if #tool_call_list == 0 then return end
+        local pending = {}
+        for _, entry in ipairs(tool_call_list) do
+            if entry.name and not sent_tool_calls[entry.id] then
+                pending[#pending + 1] = entry
+            end
+        end
+        if #pending == 0 then return end
+        if #pending > 1 then
+            table.sort(pending, function(a, b)
+                local ai = type(a.index) == "number" and a.index or math.huge
+                local bi = type(b.index) == "number" and b.index or math.huge
+                if ai ~= bi then return ai < bi end
+                return a.seq < b.seq
+            end)
+        end
+        for _, entry in ipairs(pending) do
+            sent_tool_calls[entry.id] = true
+            on_tool_call({
+                id = entry.id,
+                name = entry.name,
+                arguments = table.concat(entry.argument_chunks)
+            })
+        end
+    end
 
-    while true do
-        local chunk, err = stream_response.stream:read()
+    local function build_result(): (string, table)
+        local full_content = table.concat(content_chunks)
+        local result: {[string]: any} = {
+            content = full_content,
+            finish_reason = finish_reason,
+            usage = usage,
+            metadata = metadata
+        }
+        if next(reasoning_accumulator) then
+            result.reasoning_details = reasoning_accumulator
+        end
+        if #reasoning_chunks > 0 then
+            result.reasoning = table.concat(reasoning_chunks)
+            result.reasoning_plain = reasoning_plain
+        end
+        return full_content, result
+    end
 
-        if err then
+    local done_seen = false
+    local stream_error_info: any = nil
+
+    local ok, err, is_read_err = transport.read_sse(stream_response.stream, function(_event_type, data_line)
+        if data_line == "" then
+            return false
+        end
+
+        -- Check for [DONE] marker
+        if data_line == "[DONE]" or data_line:match("^%s*%[DONE%]%s*$") then
+            done_seen = true
+            return true
+        end
+
+        -- Parse the JSON data once per event
+        local parsed, parse_err = json.decode(data_line)
+        if parse_err or type(parsed) ~= "table" then
+            local message = "Invalid OpenAI stream event: " .. tostring(parse_err or "expected a JSON object")
+            if redact_error then message = redact_error(message) end
+            stream_error_info = { message = message, status_code = 500 }
+            return true, message
+        end
+
+        -- Handle mid-stream structured error events
+        if parsed.error then
+            local err_payload = parsed.error
+            local error_info: {[string]: any} = type(err_payload) == "table" and {
+                message = err_payload.message,
+                code = err_payload.code,
+                type = err_payload.type,
+                param = err_payload.param
+            } or { message = tostring(err_payload) }
+            if redact_error then error_info = redact_error(error_info) end
+            stream_error_info = error_info
+            return true, error_info.message or "OpenAI stream error"
+        end
+
+        -- Process the delta if present
+        if parsed.choices and parsed.choices[1] then
+            local choice = parsed.choices[1]
+            local delta = choice.delta
+
+            -- Handle content delta
+            if delta and delta.content then
+                local content_chunk = delta.content
+                if content_chunk ~= "" then
+                    content_chunks[#content_chunks + 1] = content_chunk
+                end
+                on_content(content_chunk)
+            end
+
+            -- Prefer detail text within a delta, where `reasoning` can mirror it.
+            local details = delta and delta.reasoning_details
+            local has_detail_text = false
+            if type(details) == "table" then
+                for _, detail in ipairs(details) do
+                    reasoning_accumulator[#reasoning_accumulator + 1] = detail
+                    local text = type(detail) == "table" and detail.text
+                    local summary = type(detail) == "table" and detail.summary
+                    if type(text) == "string" and text ~= "" then
+                        has_detail_text = true
+                        emit_reasoning(text, "text")
+                    elseif type(summary) == "string" and summary ~= "" then
+                        has_detail_text = true
+                        emit_reasoning(summary, "summary")
+                    end
+                end
+            end
+            if not has_detail_text and delta then
+                local text = openai_mapper.reasoning_text(delta)
+                if text then emit_reasoning(text, "text") end
+            end
+
+            -- Accumulate ALL tool call deltas before considering completion.
+            if delta and delta.tool_calls then
+                for _, tool_call_delta in ipairs(delta.tool_calls) do
+                    local index = tool_call_delta.index
+                    local id = tool_call_delta.id
+                    if id == "" then id = nil end
+
+                    local entry = nil
+                    if id then
+                        entry = tool_calls_by_id[id]
+                        if not entry then
+                            entry = {
+                                id = id,
+                                index = index,
+                                seq = #tool_call_list + 1,
+                                name = nil,
+                                argument_chunks = {}
+                            }
+                            tool_calls_by_id[id] = entry
+                            tool_call_list[#tool_call_list + 1] = entry
+                            if index ~= nil then
+                                tool_calls_by_index[index] = entry
+                            end
+                        elseif index ~= nil then
+                            entry.index = index
+                            tool_calls_by_index[index] = entry
+                        end
+                    elseif index ~= nil then
+                        entry = tool_calls_by_index[index]
+                    end
+
+                    if entry then
+                        local fn = tool_call_delta["function"]
+                        if fn then
+                            if fn.name and fn.name ~= "" then
+                                entry.name = fn.name
+                            end
+                            if fn.arguments and fn.arguments ~= "" then
+                                local chunks = entry.argument_chunks
+                                chunks[#chunks + 1] = fn.arguments
+                            end
+                        end
+                    end
+                end
+            end
+
+            -- Record finish reason and flush accumulated tool calls in index order
+            -- only after every delta in this chunk has been accumulated.
+            if choice.finish_reason and choice.finish_reason ~= "" then
+                finish_reason = choice.finish_reason
+                flush_tool_calls()
+            end
+        end
+
+        -- Capture usage info if present
+        if parsed.usage then
+            usage = parsed.usage
+        end
+
+        return false
+    end)
+
+    if not ok then
+        if is_read_err then
             if redact_error then err = redact_error(err) end
             on_error(err)
             return nil, err
         end
-
-        if not chunk then
-            break
+        on_error(stream_error_info)
+        if stream_error_info and not stream_error_info.status_code then
+            return nil, err, { error = stream_error_info }
         end
-
-        if chunk == "" then
-            goto continue
-        end
-
-        if leftover ~= "" then
-            chunk = leftover .. chunk
-            leftover = ""
-        end
-        chunk = transport.lf_lines(chunk)
-
-        local last_boundary = 0
-        local pos = 1
-        while true do
-            local found = chunk:find("\n\n", pos, true)
-            if not found then break end
-            last_boundary = found + 1
-            pos = found + 2
-        end
-
-        if last_boundary == 0 then
-            leftover = chunk
-            goto continue
-        end
-
-        local complete = chunk:sub(1, last_boundary)
-        if last_boundary < #chunk then
-            leftover = chunk:sub(last_boundary + 1)
-        end
-
-        local error_json = complete:match('data:%s*({.-"error":.-)%s*\n')
-        if error_json then
-            local parsed_error, parse_err = json.decode(tostring(error_json))
-            if not parse_err and parsed_error and parsed_error.error then
-                local error_info = {
-                    message = parsed_error.error.message,
-                    code = parsed_error.error.code,
-                    type = parsed_error.error.type,
-                    param = parsed_error.error.param
-                }
-                if redact_error then error_info = redact_error(error_info) end
-                on_error(error_info)
-                return nil, error_info.message, { error = error_info }
-            end
-        end
-
-        for data_line in complete:gmatch('data:%s*(.-)%s*\n') do
-            -- Skip empty data lines
-            if data_line == "" then
-                goto continue_line
-            end
-
-            -- Check for [DONE] marker
-            if data_line == "[DONE]" then
-                -- Process any remaining tool calls
-                for id, tool_call in pairs(tool_calls_accumulator) do
-                    if tool_call.name and tool_call.arguments and not sent_tool_calls[id] then
-                        sent_tool_calls[id] = true
-                        on_tool_call({
-                            id = id,
-                            name = tool_call.name,
-                            arguments = tool_call.arguments
-                        })
-                    end
-                end
-
-                -- Create final result with reasoning if present
-                local result = {
-                    content = full_content,
-                    finish_reason = finish_reason,
-                    usage = usage,
-                    metadata = metadata
-                }
-
-                -- Add reasoning details if accumulated
-                if next(reasoning_accumulator) then
-                    result.reasoning_details = reasoning_accumulator
-                end
-                if #reasoning_chunks > 0 then
-                    result.reasoning = table.concat(reasoning_chunks)
-                    result.reasoning_plain = reasoning_plain
-                end
-
-                on_done(result)
-                return full_content, nil, result
-            end
-
-            -- Parse the JSON data
-            local parsed, parse_err = json.decode(tostring(data_line))
-            if parse_err or type(parsed) ~= "table" then
-                local message = "Invalid OpenAI stream event: " .. tostring(parse_err or "expected a JSON object")
-                if redact_error then message = redact_error(message) end
-                on_error({ message = message, status_code = 500 })
-                return nil, message
-            end
-
-            -- Process the delta if present
-            if parsed.choices and parsed.choices[1] then
-                local choice = parsed.choices[1]
-
-                -- Handle content delta
-                if choice.delta and choice.delta.content then
-                    local content_chunk = choice.delta.content
-                    full_content = full_content .. content_chunk
-                    on_content(content_chunk)
-                end
-
-                -- Prefer detail text within a delta, where `reasoning` can mirror it.
-                local details = choice.delta and choice.delta.reasoning_details
-                local has_detail_text = false
-                if type(details) == "table" then
-                    for _, detail in ipairs(details) do
-                        reasoning_accumulator[#reasoning_accumulator + 1] = detail
-                        local text = type(detail) == "table" and detail.text
-                        local summary = type(detail) == "table" and detail.summary
-                        if type(text) == "string" and text ~= "" then
-                            has_detail_text = true
-                            emit_reasoning(text, "text")
-                        elseif type(summary) == "string" and summary ~= "" then
-                            has_detail_text = true
-                            emit_reasoning(summary, "summary")
-                        end
-                    end
-                end
-                if not has_detail_text then
-                    local text = openai_mapper.reasoning_text(choice.delta)
-                    if text then emit_reasoning(text, "text") end
-                end
-
-                -- Handle tool call deltas
-                if choice.delta and choice.delta.tool_calls then
-                    for _, tool_call_delta in ipairs(choice.delta.tool_calls) do
-                        local index = tool_call_delta.index
-                        local id = tool_call_delta.id
-
-                        -- Initialize tool call entry if new
-                        if id and not tool_calls_accumulator[id] then
-                            tool_calls_accumulator[id] = {
-                                id = id,
-                                index = index,
-                                arguments = "",
-                                name = nil
-                            }
-                        elseif not id and tool_call_delta.index ~= nil then
-                            -- Find ID for this index
-                            for tc_id, tc in pairs(tool_calls_accumulator) do
-                                if tc.index == index then
-                                    id = tc_id
-                                    break
-                                end
-                            end
-                        end
-
-                        -- Update tool call info if we have a valid ID
-                        if id then
-                            if tool_call_delta.index ~= nil then
-                                tool_calls_accumulator[id].index = tool_call_delta.index
-                            end
-
-                            if tool_call_delta["function"] then
-                                if tool_call_delta["function"].name then
-                                    tool_calls_accumulator[id].name = tool_call_delta["function"].name
-                                end
-
-                                if tool_call_delta["function"].arguments then
-                                    tool_calls_accumulator[id].arguments =
-                                        (tool_calls_accumulator[id].arguments or "") ..
-                                        tool_call_delta["function"].arguments
-                                end
-                            end
-
-                            -- Check if tool call is complete
-                            local tool_call = tool_calls_accumulator[id] :: any
-                            local is_complete, _ = json.decode(tostring(tool_call.arguments))
-                            if tool_call.name and tool_call.arguments and not sent_tool_calls[id] and
-                                (choice.finish_reason == "tool_calls" or is_complete) then
-                                sent_tool_calls[id] = true
-                                on_tool_call({
-                                    id = id,
-                                    name = tool_call.name,
-                                    arguments = tool_call.arguments
-                                })
-                            end
-                        end
-                    end
-                end
-
-                -- Record finish reason if present
-                if choice.finish_reason then
-                    finish_reason = choice.finish_reason
-
-                    -- Final check for tool calls on finish
-                    if choice.finish_reason == "tool_calls" then
-                        for id, tool_call in pairs(tool_calls_accumulator) do
-                            if tool_call.name and tool_call.arguments and not sent_tool_calls[id] then
-                                sent_tool_calls[id] = true
-                                on_tool_call({
-                                    id = id,
-                                    name = tool_call.name,
-                                    arguments = tool_call.arguments
-                                })
-                            end
-                        end
-                    end
-                end
-            end
-
-            -- Capture usage info if present
-            if parsed.usage then
-                usage = parsed.usage
-            end
-
-            ::continue_line::
-        end
-
-        ::continue::
+        return nil, err
     end
 
-    if finish_reason == nil then
+    if not done_seen and finish_reason == nil then
         local message = "OpenAI stream ends before a finish reason or [DONE]"
         on_error({ message = message, status_code = 500 })
         return nil, message
     end
 
-    -- Process any remaining tool calls
-    for id, tool_call in pairs(tool_calls_accumulator) do
-        if tool_call.name and tool_call.arguments and not sent_tool_calls[id] then
-            sent_tool_calls[id] = true
-            on_tool_call({
-                id = id,
-                name = tool_call.name,
-                arguments = tool_call.arguments
-            })
-        end
-    end
-
-    -- Create final result with reasoning if present
-    local result = {
-        content = full_content,
-        finish_reason = finish_reason,
-        usage = usage,
-        metadata = metadata
-    }
-
-    -- Add reasoning details if accumulated
-    if next(reasoning_accumulator) then
-        result.reasoning_details = reasoning_accumulator
-    end
-    if #reasoning_chunks > 0 then
-        result.reasoning = table.concat(reasoning_chunks)
-        result.reasoning_plain = reasoning_plain
-    end
-
+    flush_tool_calls()
+    local full_content, result = build_result()
     on_done(result)
     return full_content, nil, result
 end

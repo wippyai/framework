@@ -285,9 +285,7 @@ local function map_user_note(msg, text_content)
 end
 
 local function encode_arguments(arguments)
-    if type(arguments) ~= "table" then return tostring(arguments) end
-    if next(arguments) == nil then return "{}" end
-    return json.encode(arguments)
+    return tool_arguments.encode(arguments)
 end
 
 local function merge_message_content(target, incoming)

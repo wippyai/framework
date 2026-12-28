@@ -20,4 +20,32 @@ function tool_arguments.decode(text: string): (any, string?, string?)
     return parsed or {}, nil, nil
 end
 
+-- Encodes stored tool-call arguments as a valid JSON object string for
+-- wire replay. Valid JSON object strings pass through unchanged to preserve
+-- prompt-cache prefixes; malformed or non-object values are wrapped under
+-- `_raw_arguments` so servers never reject or silently coerce them to `{}`.
+function tool_arguments.encode(arguments: any): string
+    if arguments == nil then
+        return "{}"
+    end
+    if type(arguments) == "table" then
+        if next(arguments) == nil then
+            return "{}"
+        end
+        return json.encode(arguments)
+    end
+    if type(arguments) == "string" then
+        -- Wrap in an array so decoders that ignore trailing tokens after the
+        -- first value still reject `"{\"a\":1} trailing"` or `"{\"a\":1},{\"b\":2}"`.
+        if arguments:match("^%s*{") then
+            local wrapped, parse_err = json.decode("[" .. arguments .. "]")
+            if not parse_err and type(wrapped) == "table" and #wrapped == 1 and type(wrapped[1]) == "table" then
+                return arguments
+            end
+        end
+        return json.encode({ _raw_arguments = arguments })
+    end
+    return json.encode({ _raw_arguments = arguments })
+end
+
 return tool_arguments

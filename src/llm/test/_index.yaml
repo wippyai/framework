@@ -66,6 +66,23 @@ entries:
       google_client: wippy.llm.google:client
       google_mapper: wippy.llm.google:mapper
 
+  - name: stream_parser_test
+    kind: function.lua
+    meta: {type: test, group: LLM / Drivers}
+    source: file://stream_parser_test.lua
+    method: run
+    modules: [json, time, process]
+    imports:
+      test: wippy.test:test
+      transport: wippy.llm.util:transport
+      tool_arguments: wippy.llm.util:tool_arguments
+      compat_client: wippy.llm.openai_compat:client
+      compat_generate: wippy.llm.openai_compat:generate
+      openai_client: wippy.llm.openai:client
+      claude_client: wippy.llm.claude:client
+      google_client: wippy.llm.google:client
+      bedrock_client: wippy.llm.bedrock:client
+
   - name: stream_tool_arguments_test
     kind: function.lua
     meta: {type: test, group: LLM / Drivers}

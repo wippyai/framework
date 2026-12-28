@@ -226,14 +226,24 @@ function mapper.map_messages(contract_messages, options)
             })
             i = i + 1
         elseif msg.role == "function_call" then
-            local arguments = (type(msg.function_call.arguments) == "string")
-                and tool_arguments.decode_json(msg.function_call.arguments)
-                or msg.function_call.arguments
+            local arguments = msg.function_call.arguments
+            if type(arguments) == "string" then
+                local decoded_obj = nil
+                if arguments:match("^%s*{") then
+                    local wrapped, parse_err = tool_arguments.decode_json("[" .. arguments .. "]")
+                    if not parse_err and type(wrapped) == "table" and #wrapped == 1 and type(wrapped[1]) == "table" then
+                        decoded_obj = wrapped[1]
+                    end
+                end
+                arguments = decoded_obj or { _raw_arguments = arguments }
+            elseif arguments ~= nil and type(arguments) ~= "table" then
+                arguments = { _raw_arguments = arguments }
+            end
 
             local part = {
                 functionCall = {
                     name = msg.function_call.name,
-                    args = next(arguments or {}) ~= nil and arguments or nil
+                    args = (type(arguments) == "table" and next(arguments) ~= nil) and arguments or nil
                 }
             }
             if msg.function_call.provider_metadata and msg.function_call.provider_metadata.thought_signature then

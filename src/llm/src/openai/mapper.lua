@@ -169,16 +169,7 @@ local function extract_text(content)
 end
 
 local function encode_arguments(arguments)
-    if type(arguments) == "string" then
-        return arguments
-    end
-    if type(arguments) == "table" then
-        if not next(arguments) then
-            return "{}"
-        end
-        return json.encode(arguments)
-    end
-    return tostring(arguments or "")
+    return tool_arguments.encode(arguments)
 end
 
 -- Collect non-positional system and developer messages as instructions.

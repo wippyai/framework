@@ -294,181 +294,222 @@ function claude_client.process_stream(stream_response, callbacks)
     local on_error = callbacks.on_error or function(...) end
     local on_done = callbacks.on_done or function(...) end
 
-    local full_content = ""
+    local content_chunks: {string} = {}
     local tool_calls = {}
+    local tool_json_chunks: {[number]: {string}} = {}
     local thinking_blocks = {}
+    local thinking_text_chunks: {[number]: {string}} = {}
+    local thinking_sig_chunks: {[number]: {string}} = {}
     local finish_reason = nil
     local usage = {}
     local content_blocks = {}
     local layout = {}
-    local leftover = ""
-    local eof = false
+    local layout_text_chunks: {[number]: {string}} = {}
     local metadata = stream_response.metadata or {}
 
-    while not eof do
-        local chunk, err = stream_response.stream:read()
+    local function finalize_block_chunks(index: number)
+        local tchunks = layout_text_chunks[index]
+        if tchunks and layout[index] then
+            layout[index].text = table.concat(tchunks)
+            layout_text_chunks[index] = nil
+        end
+        local th_chunks = thinking_text_chunks[index]
+        if th_chunks and thinking_blocks[index] then
+            thinking_blocks[index].thinking = table.concat(th_chunks)
+            thinking_text_chunks[index] = nil
+        end
+        local sig_chunks = thinking_sig_chunks[index]
+        if sig_chunks and thinking_blocks[index] then
+            thinking_blocks[index].signature = table.concat(sig_chunks)
+            thinking_sig_chunks[index] = nil
+        end
+    end
 
-        if err then
+    local function finalize_all_chunks()
+        for index, tchunks in pairs(layout_text_chunks) do
+            if layout[index] then
+                layout[index].text = table.concat(tchunks)
+            end
+        end
+        layout_text_chunks = {}
+        for index, th_chunks in pairs(thinking_text_chunks) do
+            if thinking_blocks[index] then
+                thinking_blocks[index].thinking = table.concat(th_chunks)
+            end
+        end
+        thinking_text_chunks = {}
+        for index, sig_chunks in pairs(thinking_sig_chunks) do
+            if thinking_blocks[index] then
+                thinking_blocks[index].signature = table.concat(sig_chunks)
+            end
+        end
+        thinking_sig_chunks = {}
+    end
+
+    local completed = false
+    local completed_content = ""
+    local completed_result: any = nil
+
+    local ok, err, is_read_err = transport.read_sse(stream_response.stream, function(event_type, data_json)
+        local data, decode_err = json.decode(data_json)
+        if decode_err or type(data) ~= "table" then
+            return false
+        end
+
+        local ev = event_type or data.type
+
+        if ev == "message_start" then
+            if data.message and data.message.usage then
+                usage = data.message.usage
+            end
+            if data.message then
+                metadata.input_transformations = data.message.input_transformations
+            end
+        elseif ev == "content_block_start" then
+            if data.index ~= nil and data.content_block then
+                local idx = data.index
+                content_blocks[idx] = data.content_block
+
+                if data.content_block.type == "thinking" then
+                    local initial_thinking = data.content_block.thinking or ""
+                    local initial_sig = data.content_block.signature or ""
+                    thinking_blocks[idx] = {
+                        type = "thinking",
+                        thinking = initial_thinking,
+                        signature = initial_sig
+                    }
+                    thinking_text_chunks[idx] = initial_thinking ~= "" and { initial_thinking } or {}
+                    thinking_sig_chunks[idx] = initial_sig ~= "" and { initial_sig } or {}
+                elseif data.content_block.type == "redacted_thinking" then
+                    thinking_blocks[idx] = {
+                        type = "redacted_thinking",
+                        data = data.content_block.data
+                    }
+                end
+                if thinking_blocks[idx] then
+                    layout[idx] = { kind = "thinking", block = thinking_blocks[idx] }
+                elseif data.content_block.type == "tool_use" then
+                    layout[idx] = { kind = "tool_use", id = data.content_block.id }
+                end
+            end
+        elseif ev == "content_block_delta" then
+            local index = data.index or 0
+            local delta = data.delta or {}
+
+            if delta.type == "text_delta" then
+                local text_chunk = delta.text or ""
+                if text_chunk ~= "" then
+                    content_chunks[#content_chunks + 1] = text_chunk
+                end
+                local tchunks = layout_text_chunks[index]
+                if not tchunks then
+                    layout[index] = layout[index] or { kind = "text", text = "" }
+                    tchunks = {}
+                    layout_text_chunks[index] = tchunks
+                end
+                if text_chunk ~= "" then
+                    tchunks[#tchunks + 1] = text_chunk
+                end
+                on_content(text_chunk)
+            elseif delta.type == "thinking_delta" then
+                local thinking_chunk = delta.thinking or ""
+                on_thinking(thinking_chunk, "summary")
+
+                if thinking_blocks[index] and thinking_chunk ~= "" then
+                    local th_chunks = thinking_text_chunks[index]
+                    if not th_chunks then
+                        th_chunks = {}
+                        thinking_text_chunks[index] = th_chunks
+                    end
+                    th_chunks[#th_chunks + 1] = thinking_chunk
+                end
+            elseif delta.type == "signature_delta" then
+                local signature_chunk = delta.signature or ""
+
+                if thinking_blocks[index] and signature_chunk ~= "" then
+                    local sig_chunks = thinking_sig_chunks[index]
+                    if not sig_chunks then
+                        sig_chunks = {}
+                        thinking_sig_chunks[index] = sig_chunks
+                    end
+                    sig_chunks[#sig_chunks + 1] = signature_chunk
+                end
+            elseif delta.type == "input_json_delta" then
+                local part = delta.partial_json or ""
+                local chunks = tool_json_chunks[index]
+                if not chunks then
+                    chunks = {}
+                    tool_json_chunks[index] = chunks
+                end
+                if part ~= "" then
+                    chunks[#chunks + 1] = part
+                end
+            end
+        elseif ev == "content_block_stop" then
+            local index = data.index or 0
+            finalize_block_chunks(index)
+
+            if content_blocks[index] and content_blocks[index].type == "tool_use" then
+                local chunks = tool_json_chunks[index]
+                local json_str = chunks and table.concat(chunks) or ""
+                tool_json_chunks[index] = nil
+
+                -- A tool_use block without input deltas carries an empty input object.
+                local arguments, raw_arguments, arguments_error = {}, nil, nil
+                if json_str ~= "" then
+                    arguments, raw_arguments, arguments_error = tool_arguments.decode(json_str)
+                end
+
+                local tool_call = {
+                    id = content_blocks[index].id or "",
+                    name = content_blocks[index].name or "",
+                    arguments = arguments,
+                    raw_arguments = raw_arguments,
+                    arguments_error = arguments_error
+                }
+
+                tool_calls[index] = tool_call
+                -- The callback also takes the input's JSON text as the model streamed it.
+                on_tool_call(tool_call, json_str ~= "" and json_str or "{}")
+            end
+        elseif ev == "message_delta" then
+            if data.delta then
+                finish_reason = data.delta.stop_reason
+            end
+            if data.usage then
+                for k, v in pairs(data.usage) do
+                    usage[k] = v
+                end
+            end
+        elseif ev == "message_stop" then
+            finalize_all_chunks()
+            completed_content = table.concat(content_chunks)
+            completed_result = stream_result(completed_content, tool_calls, thinking_blocks, layout, finish_reason, usage, metadata)
+            on_done(completed_result)
+            completed = true
+            return true
+        elseif ev == "error" then
+            if data.error then
+                if redact_error then data.error = redact_error(data.error) end
+                on_error(data.error)
+                return true, data.error.message
+            end
+        end
+
+        return false
+    end)
+
+    if not ok then
+        if is_read_err then
             if redact_error then err = redact_error(err) end
             on_error({ message = err })
             return nil, err
         end
+        return nil, err
+    end
 
-        if not chunk then
-            if leftover == "" then
-                break
-            end
-            chunk = leftover .. "\n\n"
-            leftover = ""
-            eof = true
-        end
-
-        if chunk == "" then
-            goto continue
-        end
-
-        if leftover ~= "" then
-            chunk = leftover .. chunk
-            leftover = ""
-        end
-
-        chunk = transport.lf_lines(chunk)
-
-        local last_boundary = 0
-        local pos = 1
-        while true do
-            local found = chunk:find("\n\n", pos, true)
-            if not found then break end
-            last_boundary = found + 1
-            pos = found + 2
-        end
-
-        if last_boundary == 0 then
-            leftover = chunk
-            goto continue
-        end
-
-        local complete = chunk:sub(1, last_boundary)
-        if last_boundary < #chunk then
-            leftover = chunk:sub(last_boundary + 1)
-        end
-
-        for event_type, data_json in complete:gmatch("event: ([^\n]+)\ndata: ([^\n]+)") do
-            local data, decode_err = json.decode(tostring(data_json))
-            if decode_err or not data then
-                goto continue_event
-            end
-
-            if event_type == "message_start" then
-                if data.message and data.message.usage then
-                    usage = data.message.usage
-                end
-                if data.message then
-                    metadata.input_transformations = data.message.input_transformations
-                end
-            elseif event_type == "content_block_start" then
-                if data.index ~= nil and data.content_block then
-                    content_blocks[data.index] = data.content_block
-
-                    if data.content_block.type == "thinking" then
-                        thinking_blocks[data.index] = {
-                            type = "thinking",
-                            thinking = data.content_block.thinking or "",
-                            signature = data.content_block.signature or ""
-                        }
-                    elseif data.content_block.type == "redacted_thinking" then
-                        thinking_blocks[data.index] = {
-                            type = "redacted_thinking",
-                            data = data.content_block.data
-                        }
-                    end
-                    if thinking_blocks[data.index] then
-                        layout[data.index] = { kind = "thinking", block = thinking_blocks[data.index] }
-                    elseif data.content_block.type == "tool_use" then
-                        layout[data.index] = { kind = "tool_use", id = data.content_block.id }
-                    end
-                end
-            elseif event_type == "content_block_delta" then
-                local index = data.index or 0
-                local delta = data.delta or {}
-
-                if delta.type == "text_delta" then
-                    local text_chunk = delta.text or ""
-                    full_content = full_content .. text_chunk
-                    layout[index] = layout[index] or { kind = "text", text = "" }
-                    layout[index].text = layout[index].text .. text_chunk
-                    on_content(text_chunk)
-                elseif delta.type == "thinking_delta" then
-                    local thinking_chunk = delta.thinking or ""
-                    on_thinking(thinking_chunk, "summary")
-
-                    if thinking_blocks[index] then
-                        thinking_blocks[index].thinking = thinking_blocks[index].thinking .. thinking_chunk
-                    end
-                elseif delta.type == "signature_delta" then
-                    local signature_chunk = delta.signature or ""
-
-                    if thinking_blocks[index] then
-                        thinking_blocks[index].signature = thinking_blocks[index].signature .. signature_chunk
-                    end
-                elseif delta.type == "input_json_delta" then
-                    if not tool_calls[index] then
-                        tool_calls[index] = { partial_json = "" }
-                    end
-                    tool_calls[index].partial_json = tool_calls[index].partial_json .. (delta.partial_json or "")
-                end
-            elseif event_type == "content_block_stop" then
-                local index = data.index or 0
-
-                if content_blocks[index] and content_blocks[index].type == "tool_use" then
-                    local json_str = ""
-                    if tool_calls[index] and tool_calls[index].partial_json then
-                        json_str = tool_calls[index].partial_json
-                    end
-
-                    -- A tool_use block without input deltas carries an empty input object.
-                    local arguments, raw_arguments, arguments_error = {}, nil, nil
-                    if json_str ~= "" then
-                        arguments, raw_arguments, arguments_error = tool_arguments.decode(json_str)
-                    end
-
-                    local tool_call = {
-                        id = content_blocks[index].id or "",
-                        name = content_blocks[index].name or "",
-                        arguments = arguments,
-                        raw_arguments = raw_arguments,
-                        arguments_error = arguments_error
-                    }
-
-                    tool_calls[index] = tool_call
-                    -- The callback also takes the input's JSON text as the model streamed it.
-                    on_tool_call(tool_call, json_str ~= "" and json_str or "{}")
-                end
-            elseif event_type == "message_delta" then
-                if data.delta then
-                    finish_reason = data.delta.stop_reason
-                end
-                if data.usage then
-                    for k, v in pairs(data.usage) do
-                        usage[k] = v
-                    end
-                end
-            elseif event_type == "message_stop" then
-                local result = stream_result(full_content, tool_calls, thinking_blocks, layout, finish_reason, usage, metadata)
-                on_done(result)
-                return full_content, nil, result
-            elseif event_type == "error" then
-                if data and data.error then
-                    if redact_error then data.error = redact_error(data.error) end
-                    on_error(data.error)
-                    return nil, data.error.message
-                end
-            end
-
-            ::continue_event::
-        end
-
-        ::continue::
+    if completed then
+        return completed_content, nil, completed_result
     end
 
     local message = "Claude stream ended before message_stop"

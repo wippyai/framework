@@ -121,29 +121,24 @@ function client.process_stream(stream_response: StreamInput, callbacks: StreamCa
     local on_error = callbacks.on_error or function(_error_info: any) end
     local on_done = callbacks.on_done or function(_result: StreamResult) end
 
-    local full_content = ""
-    local thoughts = ""
+    local content_chunks: {string} = {}
+    local thought_chunks: {string} = {}
     local tool_calls: {any} = {}
     local finish_reason: string? = nil
     local usage: any = nil
     local metadata = stream_response.metadata or {}
 
-    -- Transport reads are arbitrary byte chunks, not SSE events. Keep partial lines
-    -- and dispatch only a complete event (including multi-line data fields).
-    local pending = ""
-    local data_lines = {}
-    local done = false
-    local stream_error_info = nil
-    local function dispatch_event(): string?
-        if #data_lines == 0 then return nil end
-        local data_line = table.concat(data_lines, "\n")
-        data_lines = {}
-        if data_line == "[DONE]" then done = true; return nil end
+    local stream_error_info: any = nil
+
+    local ok, err, is_read_err = transport.read_sse(stream_response.stream, function(_event_type, data_line)
+        if data_line == "[DONE]" then
+            return true
+        end
         local parsed, parse_err = json.decode(data_line)
         local args_err = not parse_err and type(parsed) == "table" and keep_function_call_nulls(parsed, data_line)
         if parse_err or type(parsed) ~= "table" or args_err then
             local message = "Invalid Google stream event: " .. tostring(parse_err or args_err or "expected object")
-            return redact_error and redact_error(message) or message
+            return true, redact_error and redact_error(message) or message
         end
 
         if parsed.error then
@@ -153,7 +148,7 @@ function client.process_stream(stream_response: StreamInput, callbacks: StreamCa
                 status = parsed.error.status
             }
             if redact_error then stream_error_info = redact_error(stream_error_info) end
-            return tostring(stream_error_info.message)
+            return true, tostring(stream_error_info.message)
         end
 
         if parsed.modelVersion then metadata.model_version = parsed.modelVersion end
@@ -170,10 +165,14 @@ function client.process_stream(stream_response: StreamInput, callbacks: StreamCa
                     elseif part.text then
                         local text = tostring(part.text)
                         if part.thought == true then
-                            thoughts = thoughts .. text
+                            if text ~= "" then
+                                thought_chunks[#thought_chunks + 1] = text
+                            end
                             on_thinking(text, "summary")
                         else
-                            full_content = full_content .. text
+                            if text ~= "" then
+                                content_chunks[#content_chunks + 1] = text
+                            end
                             on_content(text)
                         end
                     end
@@ -185,55 +184,21 @@ function client.process_stream(stream_response: StreamInput, callbacks: StreamCa
         end
 
         if parsed.usageMetadata then usage = parsed.usageMetadata end
-        return nil
-    end
+        return false
+    end)
 
-    local function consume_line(line: string): string?
-        line = line:gsub("\r$", "")
-        if line == "" then return dispatch_event() end
-        if line:sub(1, 1) == ":" then return nil end
-        local field, value = line:match("^([^:]+):(.*)$")
-        if field == "data" then
-            if value:sub(1, 1) == " " then value = value:sub(2) end
-            data_lines[#data_lines + 1] = value
-        end
-        return nil
-    end
-
-    while not done do
-        local chunk, err = stream_response.stream:read()
-        if err then
+    if not ok then
+        if is_read_err then
             if redact_error then err = redact_error(err) end
-            on_error({ message = err }); return nil, err
+            on_error({ message = err })
+            return nil, err
         end
-        if not chunk then
-            -- Some gateways omit the final blank line. Do not discard a final event,
-            -- but reject a torn/malformed JSON payload rather than silently losing it.
-            if pending ~= "" then
-                err = consume_line(pending)
-                pending = ""
-            end
-            if not err and not done then err = dispatch_event() end
-            if err then on_error(stream_error_info or { message = err }); return nil, err end
-            break
-        end
-        pending = pending .. chunk
-        while not done do
-            local newline = pending:find("[\r\n]")
-            if not newline then break end
-            local width = 1
-            if pending:sub(newline, newline) == "\r" then
-                -- Wait for a possibly split CRLF; a lone CR is also an SSE delimiter.
-                if newline == #pending then break end
-                if pending:sub(newline + 1, newline + 1) == "\n" then width = 2 end
-            end
-            local line = pending:sub(1, newline - 1)
-            pending = pending:sub(newline + width)
-            err = consume_line(line)
-            if err then on_error(stream_error_info or { message = err }); return nil, err end
-        end
+        on_error(stream_error_info or { message = err })
+        return nil, err
     end
 
+    local full_content = table.concat(content_chunks)
+    local thoughts = table.concat(thought_chunks)
     metadata.thinking = thoughts
     metadata.thinking_kind = thoughts ~= "" and "summary" or "none"
     local result: StreamResult = {
@@ -261,7 +226,7 @@ local function handle_stream_response(response, http_options, method)
         }
     end
 
-    local full_content = ""
+    local content_chunks: {string} = {}
     local tool_call_parts: {any} = {}
     local finish_reason: string? = nil
     local usage_metadata: any = nil
@@ -270,7 +235,9 @@ local function handle_stream_response(response, http_options, method)
 
     local callbacks = {
         on_content = function(chunk: string)
-            full_content = full_content .. chunk
+            if chunk ~= "" then
+                content_chunks[#content_chunks + 1] = chunk
+            end
             streamer:buffer_content(chunk)
         end,
 
@@ -322,6 +289,7 @@ local function handle_stream_response(response, http_options, method)
     if response_metadata.thinking and response_metadata.thinking ~= "" then
         table.insert(parts, { text = response_metadata.thinking, thought = true })
     end
+    local full_content = table.concat(content_chunks)
     if full_content ~= "" then
         table.insert(parts, { text = full_content })
     end

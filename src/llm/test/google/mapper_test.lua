@@ -2652,6 +2652,24 @@ local function define_tests()
                 tests.eq(json.encode(tools[1].parametersJsonSchema), text)
                 tests.is_true(json.encode(tools):find('"parametersJsonSchema":' .. text, 1, true) ~= nil)
             end)
+
+            it("replays malformed or scalar string tool arguments safely under _raw_arguments", function()
+                local contents = mapper.map_messages({
+                    { role = "user", content = { { type = "text", text = "Retry" } } },
+                    { role = "function_call", content = {},
+                        function_call = { id = "c1", name = "write_file", arguments = '{"path":"/tmp' } },
+                    { role = "function_result", name = "write_file", function_call_id = "c1",
+                        content = { { type = "text", text = "parse error" } }, is_error = true },
+                    { role = "function_call", content = {},
+                        function_call = { id = "c2", name = "write_file", arguments = '"scalar"' } },
+                    { role = "function_result", name = "write_file", function_call_id = "c2",
+                        content = { { type = "text", text = "parse error" } }, is_error = true },
+                }, { model = "gemini-2.5-pro" })
+
+                local parts = contents[2].parts
+                tests.eq(parts[1].functionCall.args._raw_arguments, '{"path":"/tmp')
+                tests.eq(parts[2].functionCall.args._raw_arguments, '"scalar"')
+            end)
         end)
     end)
 end

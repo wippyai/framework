@@ -269,6 +269,132 @@ function transport.lf_lines(text: string): string
     return lines
 end
 
+-- Reads an SSE stream in O(N) time across arbitrary chunk splits, CRLF/CR/LF
+-- line endings, comments, and multi-line `data:` fields. Calls `on_event(event_type, data)`
+-- for each complete event. If `on_event` returns `true` (or a non-nil second error value),
+-- reading stops immediately without pulling further chunks from the stream.
+-- Returns `(ok, err, is_read_err)`.
+function transport.read_sse(
+    stream: any,
+    on_event: (event_type: string?, data: string) -> (boolean?, any?)
+): (boolean, any?, boolean?)
+    local pending = ""
+    local event_type: string? = nil
+    local data_lines: {string} = {}
+    local stopped = false
+    local stop_err: any = nil
+
+    local function dispatch_event(): boolean
+        local count = #data_lines
+        if count == 0 then
+            event_type = nil
+            return true
+        end
+        local data = count == 1 and data_lines[1] or table.concat(data_lines, "\n")
+        local ev = event_type
+        event_type = nil
+        data_lines = {}
+        local stop, err = on_event(ev, data)
+        if err ~= nil or stop == true then
+            stopped = true
+            stop_err = err
+            return false
+        end
+        return true
+    end
+
+    local function consume_line(line: string): boolean
+        if line == "" then
+            return dispatch_event()
+        end
+        if line:byte(1) == 58 then -- ':' comment
+            return true
+        end
+        local colon = line:find(":", 1, true)
+        if not colon then
+            return true
+        end
+        if colon == 5 and line:sub(1, 4) == "data" then
+            local start = 6
+            if line:byte(6) == 32 then start = 7 end
+            data_lines[#data_lines + 1] = line:sub(start)
+        elseif colon == 6 and line:sub(1, 5) == "event" then
+            local start = 7
+            if line:byte(7) == 32 then start = 8 end
+            event_type = line:sub(start)
+        end
+        return true
+    end
+
+    while not stopped do
+        local chunk, read_err = stream:read()
+        if read_err then
+            return false, read_err, true
+        end
+        if not chunk then
+            if pending ~= "" then
+                -- A trailing CR was held back waiting for a possible LF; at EOF it is a lone CR.
+                if pending:byte(#pending) == 13 then
+                    pending = pending:sub(1, -2)
+                end
+                if not consume_line(pending) then break end
+                pending = ""
+            end
+            if not stopped then
+                dispatch_event()
+            end
+            break
+        end
+        if chunk == "" then
+            goto continue
+        end
+
+        if pending == "" then
+            pending = chunk
+        else
+            pending = pending .. chunk
+        end
+
+        local cursor = 1
+        local len = #pending
+        if pending:find("\r", 1, true) then
+            while not stopped and cursor <= len do
+                local nl = pending:find("[\r\n]", cursor)
+                if not nl then break end
+                local width = 1
+                if pending:byte(nl) == 13 then
+                    if nl == len then break end
+                    if pending:byte(nl + 1) == 10 then width = 2 end
+                end
+                local line = pending:sub(cursor, nl - 1)
+                cursor = nl + width
+                if not consume_line(line) then break end
+            end
+        else
+            while not stopped and cursor <= len do
+                local nl = pending:find("\n", cursor, true)
+                if not nl then break end
+                local line = pending:sub(cursor, nl - 1)
+                cursor = nl + 1
+                if not consume_line(line) then break end
+            end
+        end
+
+        if cursor > len then
+            pending = ""
+        elseif cursor > 1 then
+            pending = pending:sub(cursor)
+        end
+
+        ::continue::
+    end
+
+    if stop_err ~= nil then
+        return false, stop_err, false
+    end
+    return true, nil, false
+end
+
 -- The error body of a refused stream arrives over any number of reads. A read
 -- failure ends it with what has arrived; the status already states the failure.
 function transport.read_error_body(stream: any): string
