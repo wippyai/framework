@@ -740,7 +740,7 @@ local function define_tests()
                             if register_calls == 1 then
                                 return false, errors.new({ kind = errors.UNAVAILABLE, message = "no raft leader", retryable = true })
                             elseif register_calls == 2 then
-                                return false, "not the raft leader"
+                                return false, errors.new({ kind = errors.UNAVAILABLE, message = "not the raft leader" })
                             end
                             return true, nil
                         end,
@@ -775,6 +775,79 @@ local function define_tests()
             test.eq(#backoff_delays, 2)
             test.eq(backoff_delays[1], "250ms")
             test.eq(backoff_delays[2], "500ms")
+        end)
+
+        test.it("claims the singleton when the registered owner's node is unavailable for monitoring", function()
+            local owner_pid = "{node-1@app:processes|0x00012}"
+            local register_calls = 0
+            local monitored_pids = {}
+            local backoff_delays = {}
+            local events_ch = {
+                case_receive = function(self) return { ch = self } end,
+            }
+            local pending_timer = nil
+            local fake_deps = {
+                process = {
+                    pid = function() return "{node-2@app:processes|0x0001d}" end,
+                    event = {
+                        CANCEL = "CANCEL",
+                        OUTDATED = "OUTDATED",
+                        EXIT = "EXIT",
+                        LINK_DOWN = "LINK_DOWN",
+                        MONITOR_DOWN = "MONITOR_DOWN",
+                    },
+                    registry = {
+                        CONSISTENT = "consistent",
+                        register = function()
+                            register_calls = register_calls + 1
+                            if register_calls == 1 then
+                                return nil, errors.new({
+                                    kind = errors.ALREADY_EXISTS,
+                                    message = "global name already registered",
+                                    retryable = false,
+                                })
+                            end
+                            return true, nil
+                        end,
+                        lookup = function() return owner_pid, nil end,
+                    },
+                    monitor = function(pid)
+                        monitored_pids[#monitored_pids + 1] = pid
+                        return nil, errors.new({
+                            kind = errors.UNAVAILABLE,
+                            message = "node is not available for message admission: node-1",
+                            retryable = true,
+                        })
+                    end,
+                },
+                time = {
+                    after = function(delay)
+                        backoff_delays[#backoff_delays + 1] = delay
+                        pending_timer = { case_receive = function(self) return { ch = self } end }
+                        return pending_timer
+                    end,
+                },
+                channel = {
+                    select = function(cases)
+                        if #cases == 2 and pending_timer then
+                            local t = pending_timer
+                            pending_timer = nil
+                            return { ok = true, channel = t, value = true }
+                        end
+                        error("unexpected select call")
+                    end,
+                },
+                logger = { info = function() end },
+            }
+
+            local claimed, reason = central._claim_central_singleton(events_ch, fake_deps)
+            test.is_true(claimed)
+            test.is_nil(reason)
+            test.eq(register_calls, 2)
+            test.eq(#monitored_pids, 1)
+            test.eq(monitored_pids[1], owner_pid)
+            test.eq(#backoff_delays, 1)
+            test.eq(backoff_delays[1], "250ms")
         end)
 
         test.it("fails fast on non-transient singleton registration error", function()
