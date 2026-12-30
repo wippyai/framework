@@ -438,23 +438,8 @@ local function wait_standby_backoff(events: any, attempt: integer, deps: any?): 
     end
 end
 
-local function is_transient_registry_error(err: any): boolean
-    if err == nil then return false end
-    local kind_ok, kind = pcall(function() return err:kind() end)
-    if kind_ok and (tostring(kind) == "Unavailable" or tostring(kind) == "Timeout") then
-        return true
-    end
-    local retry_ok, retryable = pcall(function() return err:retryable() end)
-    if retry_ok and retryable == true then return true end
-    local msg = string.lower(tostring(err))
-    return msg:find("no raft leader", 1, true) ~= nil
-        or msg:find("not the raft leader", 1, true) ~= nil
-        or msg:find("leadership", 1, true) ~= nil
-        or msg:find("not available", 1, true) ~= nil
-        or msg:find("not a managed member", 1, true) ~= nil
-        or msg:find("unavailable", 1, true) ~= nil
-        or msg:find("timeout", 1, true) ~= nil
-        or msg:find("timed out", 1, true) ~= nil
+local function is_transient_cluster_error(err: any): boolean
+    return errors.is(err, errors.UNAVAILABLE) or errors.is(err, errors.TIMEOUT)
 end
 
 -- Claim the cluster-wide central hub singleton. Standby nodes monitor the
@@ -475,7 +460,7 @@ local function claim_central_singleton(events: any, deps: any?): (boolean, strin
             return true, nil
         end
         if not is_already_exists(register_err) then
-            if is_transient_registry_error(register_err) then
+            if is_transient_cluster_error(register_err) then
                 transient_retries = transient_retries + 1
                 if transient_retries == 1 then
                     log:info("relay central hub registration deferred during cluster transition; retrying", {
@@ -491,7 +476,7 @@ local function claim_central_singleton(events: any, deps: any?): (boolean, strin
         local owner, lookup_err = proc.registry.lookup(
             consts.CENTRAL_HUB_REGISTRY_NAME, proc.registry.CONSISTENT)
         if lookup_err and not is_not_found(lookup_err) then
-            if is_transient_registry_error(lookup_err) then
+            if is_transient_cluster_error(lookup_err) then
                 transient_retries = transient_retries + 1
                 if transient_retries == 1 then
                     log:info("relay central hub owner lookup deferred during cluster transition; retrying", {
@@ -518,7 +503,7 @@ local function claim_central_singleton(events: any, deps: any?): (boolean, strin
             end
             local monitored, monitor_err = proc.monitor(owner_pid)
             if monitor_err or not monitored then
-                if monitor_err and is_transient_registry_error(monitor_err) then
+                if is_transient_cluster_error(monitor_err) then
                     transient_retries = transient_retries + 1
                     local stop_reason = wait_standby_backoff(events, transient_retries, deps)
                     if stop_reason then return false, stop_reason end
