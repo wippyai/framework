@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.37](https://github.com/wippyai/framework/compare/llm-v0.5.36...llm-v0.5.37) (2026-12-28)
+
+
+### Bug Fixes
+
+* **llm:** fix streaming tool-call truncation, invalid arg replay, and O(N^2) stream parsers ([#398](https://github.com/wippyai/framework/issues/398)) ([ea3d184](https://github.com/wippyai/framework/commit/ea3d184386b9842de94d5c9d32bc87e6bfd8baeb))
+
 ## [0.5.36](https://github.com/wippyai/framework/compare/llm-v0.5.35...llm-v0.5.36) (2026-12-22)
 
 
