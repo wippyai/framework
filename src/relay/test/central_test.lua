@@ -740,7 +740,7 @@ local function define_tests()
                             if register_calls == 1 then
                                 return false, errors.new({ kind = errors.UNAVAILABLE, message = "no raft leader", retryable = true })
                             elseif register_calls == 2 then
-                                return false, "not the raft leader"
+                                return false, errors.new({ kind = errors.UNAVAILABLE, message = "not the raft leader" })
                             end
                             return true, nil
                         end,
