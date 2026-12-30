@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.24](https://github.com/wippyai/framework/compare/relay-v0.3.23...relay-v0.3.24) (2026-12-30)
+
+
+### Bug Fixes
+
+* **relay:** retry transient raft errors during central singleton claim ([#394](https://github.com/wippyai/framework/issues/394)) ([b2d785f](https://github.com/wippyai/framework/commit/b2d785f54ec9587f1284243bd121903bb50406af))
+* **relay:** take over the central hub when the owner's node is gone ([#400](https://github.com/wippyai/framework/issues/400)) ([1747466](https://github.com/wippyai/framework/commit/174746670cb6badf93c87643fcdf21355526b224))
+
 ## [0.3.23](https://github.com/wippyai/framework/compare/relay-v0.3.22...relay-v0.3.23) (2026-12-24)
 
 
