@@ -110,13 +110,22 @@ CI can set `WIPPY_TEST_REQUIRE_CASES=1` to reject empty discovery, filters with 
 entries without a BDD plan, and skipped-only plans. Without that opt-in, simple tests,
 empty plans, and intentionally skipped suites retain their existing behavior.
 
+### Parallel suites
+
+The runner runs one test entry at a time by default. Set `WIPPY_TEST_WORKERS=N`
+to run up to N suites at the same time. The entries of one suite still run one
+after another, with the same timeouts. The runner keeps the output of each suite
+and prints it in suite order, so the report does not depend on which suite
+finishes first. Use it only when no two suites share state, for example one
+database. Each running suite keeps its own test process and its Lua state in memory.
+
 ### Deadlines and teardown
 
 There is no implicit suite or entry deadline. Set `meta.suite_timeout: 2m` on
 any entry in a `meta.suite` group to set one shared elapsed-time budget for the
 whole group. Conflicting values are rejected. Existing `meta.timeout` remains an
 explicit per-entry budget. Expiry calls `cancel()` and receives on the same
-future before starting another entry or suite; remaining entries in an expired group
+future before its worker starts another entry or suite; remaining entries in an expired group
 fail without starting. Cancellation failure aborts the run.
 
 This requires the runtime completion semantics in
