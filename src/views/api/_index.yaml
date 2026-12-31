@@ -16,8 +16,6 @@ entries:
       security:
         actor:
           id: wippy.views.api:list_pages
-        policies:
-          - wippy.views:public_registry_runtime
       pool:
         size: 4
         workers: 4
@@ -72,7 +70,6 @@ entries:
         actor:
           id: wippy.views.api:list_components
         policies:
-          - wippy.views:public_registry_runtime
           - wippy.views:public_env_runtime
           - wippy.views:public_metadata_http_runtime
           - wippy.views:public_metadata_private_ip_runtime

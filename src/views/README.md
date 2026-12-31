@@ -25,6 +25,16 @@
 
 ---
 
+## Catalog permissions
+
+`GET /components/list` and `GET /pages/list` include an announced entry only
+when the caller has `registry.get` on its registry ID and passes any view access
+checks. Grant registry reads on the view declarations that each role should see.
+
+A page can declare `access: namespace:some.endpoint` at the top level of its
+registry entry. The caller then needs the `access` action on that resource,
+in addition to the `view` permission required by `meta.secure: true`.
+
 ## Migrating to 0.4.32: bundled `wippy-meta.json` (Web Host ≥ 1.0.31)
 
 Starting in `wippy/views@0.4.32`, the three view-metadata endpoints

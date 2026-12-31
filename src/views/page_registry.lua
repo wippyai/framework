@@ -13,6 +13,7 @@ type PageInfo = {
     group_order: number,
     group_placement: string,
     secure: boolean,
+    access: string?,
     parent: string?,
     public: boolean,
     announced: boolean,
@@ -74,6 +75,7 @@ local function extract_page_info(entry)
         group_order = meta.group_order or 9999,
         group_placement = meta.group_placement or "default",
         secure = meta.secure or false,
+        access = entry.data and entry.data.access,
         parent = meta.parent,
         public = meta.public or false,
         announced = meta.announced or meta.public or false,
@@ -160,6 +162,7 @@ function pages.get(page_id)
         group_order = entry.meta.group_order or 9999,
         group_placement = entry.meta.group_placement or "default",
         secure = entry.meta.secure or false,
+        access = entry.data and entry.data.access,
         parent = entry.meta.parent,
         public = entry.meta.public or false,
         announced = entry.meta.announced or entry.meta.public or false,
@@ -391,6 +394,11 @@ end
 
 -- Check if the current actor can access a page
 function pages.can_access(page)
+    local access = page.access
+    if access ~= nil and (type(access) ~= "string" or access == "" or not security.can("access", access)) then
+        return false
+    end
+
     if not page.secure then
         return true
     end

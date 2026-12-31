@@ -23,6 +23,88 @@ entries:
       comment: Test public API router
       server: gateway
     prefix: /api/public
+    middleware: [token_auth]
+    options:
+      token_auth.store: app:catalog_tokens
+
+  - name: catalog_token_storage
+    kind: store.memory
+
+  - name: catalog_tokens
+    kind: security.token_store
+    store: app:catalog_token_storage
+
+  - name: catalog_visibility_test
+    kind: function.lua
+    meta:
+      type: test
+      suite: views
+    source: file://catalog_visibility_test.lua
+    method: run
+    imports:
+      test: wippy.test:test
+    modules: [http_client, json, security]
+
+  - name: catalog_member_read
+    kind: security.policy
+    policy:
+      resources: [app:catalog_component_member, app:catalog_page_member, app:catalog_page_gated]
+      actions: [registry.get, registry.find]
+      effect: allow
+
+  - name: catalog_custom_read
+    kind: security.policy
+    policy:
+      resources: [app:catalog_component_custom, app:catalog_page_custom]
+      actions: [registry.get, registry.find]
+      effect: allow
+
+  - name: catalog_admin_read
+    kind: security.policy
+    policy:
+      resources: [app:catalog_component_*, app:catalog_page_*]
+      actions: [registry.get, registry.find]
+      effect: allow
+
+  - name: catalog_page_access
+    kind: security.policy
+    policy:
+      resources: [app:routed_metadata.endpoint]
+      actions: [access]
+      effect: allow
+
+  - name: catalog_component_member
+    kind: registry.entry
+    meta:
+      type: view.component
+      announced: true
+      auto_register: true
+      base_path: /static-fixture/meta-page
+
+  - name: catalog_component_custom
+    kind: registry.entry
+    meta: {type: view.component, name: custom, announced: true}
+
+  - name: catalog_component_admin
+    kind: registry.entry
+    meta: {type: view.component, name: admin, announced: true}
+
+  - name: catalog_page_member
+    kind: registry.entry
+    meta: {type: view.page, title: Member, announced: true}
+
+  - name: catalog_page_custom
+    kind: registry.entry
+    meta: {type: view.page, title: Custom, announced: true}
+
+  - name: catalog_page_admin
+    kind: registry.entry
+    meta: {type: view.page, title: Admin, announced: true}
+
+  - name: catalog_page_gated
+    kind: registry.entry
+    meta: {type: view.page, title: Gated, announced: true, mountRoute: '/catalog-gated/:part(.*)*'}
+    access: app:routed_metadata.endpoint
 
   - name: envs
     kind: env.storage.os
