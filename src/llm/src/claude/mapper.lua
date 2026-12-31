@@ -848,14 +848,12 @@ function mapper.map_options(contract_options, accepts): (table, table, string?)
             budget_tokens = thinking_budget
         }
 
-        -- Extended thinking requires temperature 1; the provider default is
-        -- already 1, so a caller value other than 1 is dropped, never sent.
-        if contract_options.temperature ~= nil and contract_options.temperature ~= 1 then
-            adjusted.temperature = { requested = contract_options.temperature }
-            claude_options.temperature = nil
-        end
-
         claude_options.max_tokens = max_tokens
+    end
+
+    if claude_options.thinking then
+        adjusted = thinking.rejected_sampling(contract_options, mode)
+        for key in pairs(adjusted) do claude_options[key] = nil end
     end
 
     local display = thinking_display.resolve(contract_options.thinking_display, "claude")

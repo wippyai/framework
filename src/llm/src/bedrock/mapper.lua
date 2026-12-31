@@ -597,14 +597,13 @@ function mapper.map_options(contract_options, accepts): (table, table, table, st
             budget_tokens = thinking_budget
         }
 
-        -- Extended thinking requires temperature 1; the provider default is
-        -- already 1, so a caller value other than 1 is dropped, never sent.
-        if contract_options.temperature ~= nil and contract_options.temperature ~= 1 then
-            adjusted.temperature = { requested = contract_options.temperature }
-            inference_config.temperature = nil
-        end
-
         inference_config.maxTokens = max_tokens
+    end
+
+    if additional_fields.thinking then
+        adjusted = thinking.rejected_sampling(contract_options, mode)
+        if adjusted.temperature then inference_config.temperature = nil end
+        if adjusted.top_p then inference_config.topP = nil end
     end
 
     local display = thinking_display.resolve(contract_options.thinking_display, "bedrock")
@@ -612,9 +611,13 @@ function mapper.map_options(contract_options, accepts): (table, table, table, st
         additional_fields.thinking.display = display
     end
 
-    -- Pass through top_k as additional field
+    -- Claude accepts no top_k while it thinks.
     if contract_options.top_k then
-        additional_fields.top_k = contract_options.top_k
+        if additional_fields.thinking then
+            adjusted.top_k = { requested = contract_options.top_k }
+        else
+            additional_fields.top_k = contract_options.top_k
+        end
     end
 
     return inference_config, additional_fields, adjusted
