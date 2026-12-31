@@ -852,7 +852,9 @@ function mapper.map_options(contract_options, accepts): (table, table, string?)
     end
 
     if claude_options.thinking then
-        adjusted = thinking.rejected_sampling(contract_options, mode)
+        local rejected, sampling_err = thinking.rejected_sampling(contract_options, mode)
+        if sampling_err then return claude_options, adjusted, sampling_err end
+        adjusted = rejected
         for key in pairs(adjusted) do claude_options[key] = nil end
     end
 

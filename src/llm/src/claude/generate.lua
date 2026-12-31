@@ -121,13 +121,21 @@ function generate_handler.handler(contract_args)
     if #mapped_messages.messages == 0 then
         return nil, err:kind(output.ERROR_TYPE.INVALID_REQUEST):message(output.NO_TURN_MESSAGE):build()
     end
+    -- Nothing has reached the client yet, so a streamed call can still move to a fallback.
+    local function options_failure(message: string)
+        local failure = err:kind(output.ERROR_TYPE.INVALID_REQUEST):message(message)
+        if contract_args.stream then
+            failure = failure:details(output.stream_error_details(false, nil))
+        end
+        return failure:build()
+    end
     local mapped_options, adjusted, options_err = generate_handler._mapper.map_options(contract_args.options or {}, contract_args.accepts)
     if options_err then
-        return nil, err:kind(output.ERROR_TYPE.INVALID_REQUEST):message(options_err):build()
+        return nil, options_failure(options_err)
     end
     local strict_err = route.strict_error(tostring(contract_args._provider_id or contract_args.model), contract_args._strict, adjusted)
     if strict_err then
-        return nil, err:kind(output.ERROR_TYPE.INVALID_REQUEST):message(strict_err):build()
+        return nil, options_failure(strict_err)
     end
 
     local claude_payload = {

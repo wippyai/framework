@@ -22,18 +22,22 @@ end
 -- The temperature and top_p of a request that thinks which Claude answers with a 400, as
 -- metadata.adjusted entries. While it thinks, Claude accepts only its default temperature
 -- of 1. A model that always thinks accepts only a top_p of 0.99, the others 0.95 to 1.
-function thinking.rejected_sampling(options: {[string]: any}, mode: string): {[string]: any}
+-- A top_p that is no number is an error.
+function thinking.rejected_sampling(options: {[string]: any}, mode: string): ({[string]: any}, string?)
     local rejected: {[string]: any} = {}
     if options.temperature ~= nil and options.temperature ~= 1 then
         rejected.temperature = { requested = options.temperature }
     end
     local top_p = options.top_p
+    if top_p ~= nil and type(top_p) ~= "number" then
+        return rejected, "options.top_p must be a number"
+    end
     local lowest, highest = 0.95, 1
     if mode == "always" then lowest, highest = 0.99, 0.99 end
     if top_p ~= nil and (top_p < lowest or top_p > highest) then
         rejected.top_p = { requested = top_p }
     end
-    return rejected
+    return rejected, nil
 end
 
 -- Whether a thinking object can carry block_binding.

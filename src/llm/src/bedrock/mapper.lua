@@ -601,7 +601,9 @@ function mapper.map_options(contract_options, accepts): (table, table, table, st
     end
 
     if additional_fields.thinking then
-        adjusted = thinking.rejected_sampling(contract_options, mode)
+        local rejected, sampling_err = thinking.rejected_sampling(contract_options, mode)
+        if sampling_err then return inference_config, additional_fields, adjusted, sampling_err end
+        adjusted = rejected
         if adjusted.temperature then inference_config.temperature = nil end
         if adjusted.top_p then inference_config.topP = nil end
     end
