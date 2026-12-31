@@ -127,15 +127,31 @@ local function define_tests()
                     test.is_nil(result.metadata.adjusted)
                 end)
 
-                it("rejects strict " .. provider .. " " .. method .. " budget changes before HTTP", function()
-                    local sent = setup()
-                    local result, err = call(method, { provider_id = "route", model = "wire",
-                        accepts = { thinking = "budget" }, thinking_effort = 50, temperature = 0.4, strict = true })
-                    test.is_nil(result)
-                    test.eq(err:kind(), errors.INVALID)
-                    test.eq(tostring(err), err:message())
-                    test.contains(err:message(), "temperature")
-                    test.is_nil(sent.payload)
+                it("drops a rejected temperature for " .. provider .. " " .. method .. " adaptive and always thinking", function()
+                    for _, mode in ipairs({ "adaptive", "always" }) do
+                        local sent = setup()
+                        local result, err = call(method, { provider_id = "route", model = "wire",
+                            accepts = { thinking = mode }, thinking_effort = 50, temperature = 0.4 })
+                        test.is_nil(err)
+                        local payload = sent.payload :: table
+                        local config = provider == "claude" and payload or payload.inferenceConfig or {}
+                        test.is_nil(config.temperature)
+                        test.eq(result.metadata.adjusted.temperature.requested, 0.4)
+                        test.is_nil(result.metadata.adjusted.temperature.sent)
+                    end
+                end)
+
+                it("rejects strict " .. provider .. " " .. method .. " thinking changes before HTTP", function()
+                    for _, mode in ipairs({ "budget", "adaptive", "always" }) do
+                        local sent = setup()
+                        local result, err = call(method, { provider_id = "route", model = "wire",
+                            accepts = { thinking = mode }, thinking_effort = 50, temperature = 0.4, strict = true })
+                        test.is_nil(result)
+                        test.eq(err:kind(), errors.INVALID)
+                        test.eq(tostring(err), err:message())
+                        test.contains(err:message(), "temperature")
+                        test.is_nil(sent.payload)
+                    end
                 end)
 
                 it("sends the adaptive thinking object for " .. provider .. " " .. method .. " on an always route without effort", function()
