@@ -1407,9 +1407,9 @@ local function define_tests()
                     test.eq(result.thinking.type, "adaptive")
                     test.is_nil(next(result.thinking, next(result.thinking)))
                     test.is_nil(result.output_config)
-                    test.eq(result.temperature, 0.3)
+                    test.is_nil(result.temperature)
+                    test.eq(adjusted.temperature.requested, 0.3)
                     test.eq(result.max_tokens, 1000)
-                    test.is_nil(next(adjusted))
                 end
             end)
 
@@ -1421,9 +1421,14 @@ local function define_tests()
                 test.is_true(same(always, adaptive))
             end)
 
-            it("should keep the explicit temperature an adaptive-only caller sets", function()
-                local result = mapper.map_options({ temperature = 0.2, thinking_effort = 50 }, { thinking = "adaptive" })
-                test.eq(result.temperature, 0.2)
+            it("keeps the sampling values of an adaptive caller that asks for no thinking", function()
+                for _, effort in ipairs({ false, 0 }) do
+                    local result, adjusted = mapper.map_options({ temperature = 0.2, top_p = 0.5,
+                        thinking_effort = effort or nil }, { thinking = "adaptive" })
+                    test.eq(result.temperature, 0.2)
+                    test.eq(result.top_p, 0.5)
+                    test.is_nil(next(adjusted))
+                end
             end)
 
             it("should never pass the model profile or fallback permission through as request fields", function()
@@ -1451,6 +1456,35 @@ local function define_tests()
                 test.is_nil(mapped.temperature)
                 test.eq(adjusted.temperature.requested, 0.2)
                 test.is_nil(adjusted.temperature.sent)
+            end)
+            it("drops and reports the temperature Claude rejects in every thinking mode", function()
+                for _, mode in ipairs({ "budget", "adaptive", "always" }) do
+                    local mapped, adjusted = mapper.map_options({ thinking_effort = 50, temperature = 0.2 }, { thinking = mode })
+                    test.is_nil(mapped.temperature, mode)
+                    test.eq(adjusted.temperature.requested, 0.2, mode)
+                    test.is_nil(adjusted.temperature.sent, mode)
+                    local kept, unadjusted = mapper.map_options({ thinking_effort = 50, temperature = 1 }, { thinking = mode })
+                    test.eq(kept.temperature, 1, mode)
+                    test.is_nil(next(unadjusted), mode)
+                end
+            end)
+            it("drops and reports a top_p outside the range the thinking mode accepts", function()
+                for _, case in ipairs({
+                    { "budget", 0.9, false }, { "budget", 0.95, true }, { "budget", 1, true },
+                    { "adaptive", 0.9, false }, { "adaptive", 0.95, true }, { "adaptive", 1, true },
+                    { "always", 0.95, false }, { "always", 1, false }, { "always", 0.99, true },
+                }) do
+                    local name = case[1] .. " " .. tostring(case[2])
+                    local mapped, adjusted = mapper.map_options({ thinking_effort = 50, top_p = case[2] }, { thinking = case[1] })
+                    if case[3] then
+                        test.eq(mapped.top_p, case[2], name)
+                        test.is_nil(next(adjusted), name)
+                    else
+                        test.is_nil(mapped.top_p, name)
+                        test.eq(adjusted.top_p.requested, case[2], name)
+                        test.is_nil(adjusted.top_p.sent, name)
+                    end
+                end
             end)
             it("sends no thinking when declared none or adaptive effort is zero", function()
                 for _, facts in ipairs({ { thinking = "none" }, { thinking = "adaptive" } }) do

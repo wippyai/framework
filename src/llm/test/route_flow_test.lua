@@ -127,15 +127,43 @@ local function define_tests()
                     test.is_nil(result.metadata.adjusted)
                 end)
 
-                it("rejects strict " .. provider .. " " .. method .. " budget changes before HTTP", function()
-                    local sent = setup()
-                    local result, err = call(method, { provider_id = "route", model = "wire",
-                        accepts = { thinking = "budget" }, thinking_effort = 50, temperature = 0.4, strict = true })
-                    test.is_nil(result)
-                    test.eq(err:kind(), errors.INVALID)
-                    test.eq(tostring(err), err:message())
-                    test.contains(err:message(), "temperature")
-                    test.is_nil(sent.payload)
+                it("drops a rejected temperature for " .. provider .. " " .. method .. " adaptive and always thinking", function()
+                    for _, mode in ipairs({ "adaptive", "always" }) do
+                        local sent = setup()
+                        local result, err = call(method, { provider_id = "route", model = "wire",
+                            accepts = { thinking = mode }, thinking_effort = 50, temperature = 0.4 })
+                        test.is_nil(err)
+                        local payload = sent.payload :: table
+                        local config = provider == "claude" and payload or payload.inferenceConfig or {}
+                        test.is_nil(config.temperature)
+                        test.eq(result.metadata.adjusted.temperature.requested, 0.4)
+                        test.is_nil(result.metadata.adjusted.temperature.sent)
+                    end
+                end)
+
+                it("rejects strict " .. provider .. " " .. method .. " thinking changes before HTTP", function()
+                    for _, mode in ipairs({ "budget", "adaptive", "always" }) do
+                        local sent = setup()
+                        local result, err = call(method, { provider_id = "route", model = "wire",
+                            accepts = { thinking = mode }, thinking_effort = 50, temperature = 0.4, strict = true })
+                        test.is_nil(result)
+                        test.eq(err:kind(), errors.INVALID)
+                        test.eq(tostring(err), err:message())
+                        test.contains(err:message(), "temperature")
+                        test.is_nil(sent.payload)
+                    end
+                end)
+
+                it("rejects a " .. provider .. " " .. method .. " top_p that is no number before HTTP", function()
+                    for _, mode in ipairs({ "budget", "adaptive", "always" }) do
+                        local sent = setup()
+                        local result, err = call(method, { provider_id = "route", model = "wire",
+                            accepts = { thinking = mode }, thinking_effort = 50, top_p = "0.9" })
+                        test.is_nil(result, mode)
+                        test.eq(err:kind(), errors.INVALID, mode)
+                        test.contains(err:message(), "options.top_p must be a number")
+                        test.is_nil(sent.payload, mode)
+                    end
                 end)
 
                 it("sends the adaptive thinking object for " .. provider .. " " .. method .. " on an always route without effort", function()
@@ -199,6 +227,49 @@ local function define_tests()
                 end }
                 return sent
             end
+
+            it("moves a streamed " .. provider .. " call to its fallback when strict options or an invalid top_p stop it before HTTP", function()
+                for _, case in ipairs({
+                    { strict = true, temperature = 0.4, names = "temperature" },
+                    { top_p = "0.9", names = "top_p" },
+                }) do
+                    local requests = 0
+                    local function request()
+                        requests = requests + 1
+                        return nil, { status_code = 500, message = "unexpected request" }
+                    end
+                    handler._client = { ENDPOINTS = { MESSAGES = "/messages" }, request = request, converse_stream = request }
+                    llm._providers = { driver_declares_legacy_reasoning_flag = function() return false end, driver_output_policy = function() return nil, nil end, open = function()
+                        return { generate = function(_, args)
+                            if args.model == "backup" then
+                                return { success = true, result = { content = "backup" }, metadata = {} }
+                            end
+                            return handler.handler(args)
+                        end }
+                    end }
+                    local card: any = { name = "routed", providers = {
+                        { id = "route", provider_model = "primary", thinking = "adaptive" },
+                        { id = "route", provider_model = "backup", thinking = "adaptive" },
+                    } }
+                    llm._model_resolver = { resolve = function() return card end }
+                    local options = { model = "routed", thinking_effort = 50, retry = false, strict = case.strict,
+                        temperature = case.temperature, top_p = case.top_p,
+                        stream = { reply_to = "fallback-test", topic = "fallback" } }
+
+                    local result, err = llm.generate("Answer", options)
+                    test.is_nil(result, case.names)
+                    test.eq(err:kind(), errors.INVALID, case.names)
+                    test.contains(err:message(), case.names)
+                    test.eq(err:details().error_type, "invalid_request", case.names)
+
+                    card.fallback_on = { "invalid_request" }
+                    result, err = llm.generate("Answer", options)
+                    test.is_nil(err, case.names)
+                    test.eq(result.result, "backup", case.names)
+                    test.eq(result.metadata.fallbacks[1].error_type, "invalid_request", case.names)
+                    test.eq(requests, 0, case.names)
+                end
+            end)
 
             it("sends " .. provider .. " tool_choice as auto under the fallback and reports the substitution", function()
                 local sent = setup_tool_choice()
