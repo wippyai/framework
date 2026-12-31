@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.38](https://github.com/wippyai/framework/compare/llm-v0.5.37...llm-v0.5.38) (2026-12-31)
+
+
+### Bug Fixes
+
+* **llm:** drop sampling values Claude rejects while it thinks ([#401](https://github.com/wippyai/framework/issues/401)) ([d8bc278](https://github.com/wippyai/framework/commit/d8bc2783d9edbbff29a8e4157fb0c533a5720ade))
+
 ## [0.5.37](https://github.com/wippyai/framework/compare/llm-v0.5.36...llm-v0.5.37) (2026-12-28)
 
 
